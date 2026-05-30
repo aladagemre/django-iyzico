@@ -257,20 +257,31 @@ class SubscriptionManager:
         else:
             logger.info(f"Using provided payment method for subscription {locked_subscription.id}")
 
-        # Check if already billed recently AFTER acquiring lock
-        # (critical for race condition prevention)
-        # This is the second line of defense after the lock
-        recent_payment = locked_subscription.payments.filter(
-            created_at__gte=timezone.now() - timedelta(hours=1),
-            status="success",
-        ).first()
-
-        if recent_payment:
-            logger.warning(
-                f"Subscription {locked_subscription.id} already billed recently "
-                f"(payment {recent_payment.id}), skipping duplicate charge"
+        # Idempotency guard AFTER acquiring lock (second line of defense after
+        # the row lock).
+        #
+        # Use a deterministic key tied to the billing PERIOD rather than a
+        # 1-hour time window: a slow/duplicated task that fires just over an
+        # hour after a success must still be deduped, and a charge must never
+        # happen twice for the same period. A successful payment whose
+        # period_start matches the subscription's current period means this
+        # period is already paid.
+        existing_payment = (
+            locked_subscription.payments.filter(
+                period_start=locked_subscription.current_period_start,
+                status="success",
             )
-            return recent_payment
+            .order_by("created_at")
+            .first()
+        )
+
+        if existing_payment:
+            logger.warning(
+                f"Subscription {locked_subscription.id} already billed for period "
+                f"starting {locked_subscription.current_period_start} "
+                f"(payment {existing_payment.id}), skipping duplicate charge"
+            )
+            return existing_payment
 
         # Determine attempt number
         if locked_subscription.is_past_due():

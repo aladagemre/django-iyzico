@@ -376,9 +376,18 @@ For enhanced security, configure webhook validation:
 
 ```python
 # settings.py
-IYZICO_WEBHOOK_SECRET = 'your-webhook-secret'  # HMAC signature validation
+# iyzico signs webhooks (header X-IYZ-SIGNATURE-V3) with your MERCHANT secret
+# key. Signature validation uses IYZICO_SECRET_KEY automatically; set
+# IYZICO_WEBHOOK_SECRET only to override it (it must equal the value iyzico
+# signs with). Enable the webhook signature feature on your iyzico account.
+IYZICO_WEBHOOK_SECRET = 'your-merchant-secret-key'  # X-IYZ-SIGNATURE-V3 (defaults to IYZICO_SECRET_KEY)
 IYZICO_WEBHOOK_ALLOWED_IPS = ['1.2.3.4']  # IP whitelist
 ```
+
+The library does not trust the signature alone: it re-confirms each payment via
+the iyzico API and fires `webhook_received` with the API-confirmed result
+(`verified=True`, `confirmed_response=...`). Handle webhooks using that
+confirmed data, not the raw body. Deliveries are de-duplicated for you.
 
 ## 💰 Refund Processing
 
@@ -482,10 +491,12 @@ django-iyzico is designed to be PCI DSS Level 1 compliant:
 
 ### Webhook Security
 
-- ✅ **HMAC-SHA256 signature validation**
+- ✅ **iyzico `X-IYZ-SIGNATURE-V3` signature validation** (correct documented scheme, fails closed)
+- ✅ **Server-side API re-confirmation** of every webhook (signature alone is not trusted)
+- ✅ **Idempotency / replay protection** (`ProcessedWebhookEvent`, unique key)
 - ✅ **IP whitelisting with CIDR support**
 - ✅ **Constant-time comparison** (timing attack prevention)
-- ✅ **X-Forwarded-For header support**
+- ✅ **X-Forwarded-For support** (disabled by default; trusted-proxy only)
 
 ### Best Practices
 

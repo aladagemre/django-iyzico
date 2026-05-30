@@ -441,23 +441,38 @@ class TestWebhookSecurity(TestCase):
             assert response.status_code == 403
 
     def test_webhook_signature_validation(self):
-        """Test webhook signature validation."""
+        """Test webhook signature validation (iyzico X-IYZ-SIGNATURE-V3 scheme)."""
         import hashlib
         import hmac
+        import json
 
-        from django_iyzico.utils import verify_webhook_signature
+        from django_iyzico.utils import (
+            compute_iyzico_webhook_signature,
+            verify_webhook_signature,
+        )
 
-        payload = b'{"event": "payment.success", "paymentId": "12345"}'
-        secret = "test_webhook_secret"
+        data = {
+            "iyziEventType": "PAYMENT_API",
+            "paymentId": "12345",
+            "paymentConversationId": "conv-1",
+            "status": "SUCCESS",
+        }
+        payload = json.dumps(data).encode("utf-8")
+        secret = "test_merchant_secret"
 
-        # Generate valid signature
-        valid_signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-
-        # Valid signature should pass
+        # Valid iyzico-format signature should pass.
+        valid_signature = compute_iyzico_webhook_signature(secret, data)
         assert verify_webhook_signature(payload, valid_signature, secret) is True
 
-        # Invalid signature should fail
+        # Invalid signature should fail.
         assert verify_webhook_signature(payload, "invalid_signature", secret) is False
+
+        # REGRESSION: the old raw-body HMAC scheme must now be rejected.
+        old_signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+        assert verify_webhook_signature(payload, old_signature, secret) is False
+
+        # SECURITY: empty secret must fail closed.
+        assert verify_webhook_signature(payload, valid_signature, "") is False
 
 
 class TestSubscriptionPaymentConstraints(TestCase):

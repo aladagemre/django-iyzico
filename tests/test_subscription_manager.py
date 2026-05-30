@@ -395,18 +395,24 @@ class TestSubscriptionManagerBilling:
             assert call_kwargs["attempt_number"] == 3
 
     def test_process_billing_prevents_duplicate(self, active_subscription, payment_method):
-        """Test prevention of duplicate billing within 1 hour."""
+        """Duplicate billing for the SAME PERIOD is prevented (idempotency key).
+
+        Dedup is keyed to the subscription's current billing period, not a
+        1-hour time window: an existing successful payment whose period_start
+        matches the subscription's current_period_start means the period is
+        already paid and must not be charged again.
+        """
         manager = SubscriptionManager()
 
-        # Create recent successful payment
-        SubscriptionPayment.objects.create(
+        # Existing successful payment for the CURRENT billing period.
+        existing = SubscriptionPayment.objects.create(
             subscription=active_subscription,
             user=active_subscription.user,
             amount=Decimal("99.99"),
             currency="TRY",
             status="success",
-            period_start=timezone.now(),
-            period_end=timezone.now() + timedelta(days=30),
+            period_start=active_subscription.current_period_start,
+            period_end=active_subscription.current_period_end,
         )
 
         with patch.object(manager, "_create_subscription_payment") as mock_create:
@@ -415,9 +421,46 @@ class TestSubscriptionManagerBilling:
                 payment_method=payment_method,
             )
 
-        # Should return existing payment, not create new one
+        # Should return the existing payment, not create a new one.
         mock_create.assert_not_called()
         assert payment.status == "success"
+        assert payment.id == existing.id
+
+    def test_process_billing_charges_new_period_despite_old_success(
+        self, active_subscription, payment_method
+    ):
+        """A success for a PRIOR period must not block billing the new period.
+
+        Regression for the old 1-hour heuristic, which could wrongly skip a
+        legitimate charge. A successful payment for a previous billing period
+        does not satisfy the current-period idempotency key.
+        """
+        manager = SubscriptionManager()
+
+        # Successful payment for a PREVIOUS period (e.g. last month).
+        SubscriptionPayment.objects.create(
+            subscription=active_subscription,
+            user=active_subscription.user,
+            amount=Decimal("99.99"),
+            currency="TRY",
+            status="success",
+            period_start=active_subscription.current_period_start - timedelta(days=30),
+            period_end=active_subscription.current_period_start,
+        )
+
+        mock_payment = Mock()
+        mock_payment.is_successful.return_value = True
+
+        with patch.object(
+            manager, "_create_subscription_payment", return_value=mock_payment
+        ) as mock_create:
+            manager.process_billing(
+                subscription=active_subscription,
+                payment_method=payment_method,
+            )
+
+        # The current period is unpaid -> a new charge must be attempted.
+        mock_create.assert_called_once()
 
     def test_process_billing_invalid_subscription_raises_error(self, user, plan, payment_method):
         """Test billing cancelled subscription raises error."""

@@ -447,6 +447,56 @@ class TestUpdateFromResponse:
 
         assert payment.payment_id == "iyzico-123"
 
+    def test_does_not_downgrade_refunded_to_success(self):
+        """SECURITY (L-03): a late 'success' must not overwrite REFUNDED."""
+        payment = TestPayment.objects.create(
+            conversation_id="test-conv-123",
+            amount=Decimal("100.00"),
+            status=PaymentStatus.REFUNDED,
+        )
+
+        # A replayed/forged success event arrives after the refund.
+        payment.update_from_response({"status": "success", "paymentId": "x"}, save=False)
+
+        # Status must remain REFUNDED.
+        assert payment.status == PaymentStatus.REFUNDED
+
+    def test_does_not_downgrade_cancelled_to_success(self):
+        """SECURITY (L-03): CANCELLED is terminal and must not flip to SUCCESS."""
+        payment = TestPayment.objects.create(
+            conversation_id="test-conv-123",
+            amount=Decimal("100.00"),
+            status=PaymentStatus.CANCELLED,
+        )
+
+        payment.update_from_response({"status": "success"}, save=False)
+
+        assert payment.status == PaymentStatus.CANCELLED
+
+    def test_refund_pending_not_overwritten_by_success(self):
+        """SECURITY (L-03): REFUND_PENDING must not be flipped back to SUCCESS."""
+        payment = TestPayment.objects.create(
+            conversation_id="test-conv-123",
+            amount=Decimal("100.00"),
+            status=PaymentStatus.REFUND_PENDING,
+        )
+
+        payment.update_from_response({"status": "success"}, save=False)
+
+        assert payment.status == PaymentStatus.REFUND_PENDING
+
+    def test_pending_still_advances_to_success(self):
+        """Non-terminal states still advance normally to SUCCESS."""
+        payment = TestPayment.objects.create(
+            conversation_id="test-conv-123",
+            amount=Decimal("100.00"),
+            status=PaymentStatus.PENDING,
+        )
+
+        payment.update_from_response({"status": "success"}, save=False)
+
+        assert payment.status == PaymentStatus.SUCCESS
+
 
 @pytest.mark.django_db
 class TestMaskAndStoreCardData:

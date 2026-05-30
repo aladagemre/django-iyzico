@@ -109,6 +109,28 @@ def on_threeds_completed(sender, payment_id, conversation_id, response, request,
     # Find order by conversation_id and update it
     try:
         order = Order.objects.get(conversation_id=conversation_id)
+
+        # SECURITY (H-02): verify the gateway-reported amount/currency matches
+        # what we recorded for this order BEFORE marking it paid. The 3DS
+        # response is authentic (it comes from the iyzico API), but this is
+        # defense-in-depth against partial-payment / currency-mismatch anomalies.
+        from django_iyzico.utils import verify_payment_amount
+
+        gateway_amount = response.get("paidPrice") or response.get("price")
+        gateway_currency = response.get("currency")
+        if not verify_payment_amount(
+            order.amount, order.currency, gateway_amount, gateway_currency
+        ):
+            logger.error(
+                f"Order {order.id} amount/currency mismatch on 3DS completion "
+                f"(order={order.amount}, gateway={gateway_amount} {gateway_currency}); "
+                f"NOT marking as paid"
+            )
+            order.payment_status = "FAILED"
+            order.error_message = "Amount/currency mismatch"
+            order.save()
+            return
+
         order.payment_id = payment_id
         order.payment_status = "SUCCESS"
         order.order_status = "PAID"
@@ -178,7 +200,18 @@ def on_threeds_failed(sender, conversation_id, error_code, error_message, reques
 
 
 @receiver(webhook_received)
-def on_webhook_received(sender, event_type, payment_id, conversation_id, data, request, **kwargs):
+def on_webhook_received(
+    sender,
+    event_type,
+    payment_id,
+    conversation_id,
+    data,
+    request,
+    verified=False,
+    confirmed_status=None,
+    confirmed_response=None,
+    **kwargs,
+):
     """
     Handle webhook notifications from Iyzico.
 
@@ -191,15 +224,36 @@ def on_webhook_received(sender, event_type, payment_id, conversation_id, data, r
     - Delayed notifications (chargebacks, refunds, etc.)
     - Reconciliation
 
+    SECURITY:
+        The library re-confirms the payment with the iyzico API before sending
+        this signal. ALWAYS rely on ``verified`` / ``confirmed_response`` (the
+        API-confirmed state) rather than the raw ``data`` body, which is only a
+        hint. The library also guarantees idempotency (this fires at most once
+        per event), so handlers do not need their own replay guard for the
+        event itself -- but should still avoid double-fulfilling an order.
+
     Args:
         event_type: Type of event (e.g., 'PAYMENT_AUTH', 'REFUND', etc.)
         payment_id: Iyzico payment ID
         conversation_id: Your conversation ID
-        data: Full webhook data dict
+        data: Raw webhook body (UNTRUSTED hint only)
         request: HTTP request from webhook
+        verified: True if the payment was re-confirmed via the iyzico API
+        confirmed_status: API-confirmed status string (e.g. 'success')
+        confirmed_response: API-confirmed payment detail dict
     """
 
-    logger.info(f"Webhook received: event_type={event_type}, payment_id={payment_id}")
+    logger.info(
+        f"Webhook received: event_type={event_type}, payment_id={payment_id}, verified={verified}"
+    )
+
+    # SECURITY: act only on API-confirmed events. If the library could not
+    # re-confirm, do not transition the order.
+    if not verified:
+        logger.warning(f"Webhook for payment_id={payment_id} was not API-confirmed; ignoring")
+        return
+
+    confirmed = confirmed_response or {}
 
     # Example: Update order based on webhook
     if conversation_id:
@@ -208,10 +262,23 @@ def on_webhook_received(sender, event_type, payment_id, conversation_id, data, r
 
             # Different event types may require different handling
             if event_type == "PAYMENT_AUTH":
-                # Payment authorized
-                order.payment_status = "SUCCESS"
-                order.order_status = "PAID"
-                logger.info(f"Order {order.id} confirmed via webhook")
+                # SECURITY (H-02): verify amount/currency before marking paid.
+                from django_iyzico.utils import verify_payment_amount
+
+                gateway_amount = confirmed.get("paidPrice") or confirmed.get("price")
+                gateway_currency = confirmed.get("currency")
+                if confirmed_status == "success" and verify_payment_amount(
+                    order.amount, order.currency, gateway_amount, gateway_currency
+                ):
+                    order.payment_status = "SUCCESS"
+                    order.order_status = "PAID"
+                    logger.info(f"Order {order.id} confirmed via webhook")
+                else:
+                    logger.error(
+                        f"Order {order.id} webhook confirmation rejected "
+                        f"(status={confirmed_status}, amount={gateway_amount} {gateway_currency})"
+                    )
+                    return
 
             elif event_type == "REFUND_SUCCESS":
                 # Refund processed
@@ -222,7 +289,7 @@ def on_webhook_received(sender, event_type, payment_id, conversation_id, data, r
             elif event_type == "CHARGEBACK":
                 # Chargeback received
                 order.payment_status = "CHARGEBACK"
-                order.notes += f"\nChargeback received: {data.get('reason', 'No reason')}"
+                order.notes += f"\nChargeback received: {confirmed.get('reason', 'No reason')}"
                 logger.warning(f"Order {order.id} chargeback via webhook")
 
             # Add other event type handling as needed

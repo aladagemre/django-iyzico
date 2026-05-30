@@ -676,43 +676,185 @@ def sanitize_log_data(data: Dict[str, Any]) -> Dict[str, Any]:
     return sanitized
 
 
-def verify_webhook_signature(payload: bytes, signature: str, secret: str) -> bool:
+def verify_payment_amount(
+    expected_amount: Any,
+    expected_currency: Optional[str],
+    gateway_amount: Any,
+    gateway_currency: Optional[str],
+) -> bool:
     """
-    Verify webhook HMAC-SHA256 signature.
+    Verify that a gateway-reported amount/currency matches the stored order.
+
+    Defense-in-depth check to run before transitioning an order to *paid*: an
+    order must only be fulfilled for the amount and currency it was created
+    with. Amounts are compared as :class:`~decimal.Decimal` (normalized) to
+    avoid float/precision mismatches; currency is compared case-insensitively.
 
     Args:
-        payload: Raw request body as bytes
-        signature: Signature from request header
-        secret: Webhook secret key
+        expected_amount: Amount the merchant recorded for the order.
+        expected_currency: Currency the merchant recorded (e.g. ``"TRY"``).
+        gateway_amount: Amount reported by iyzico (e.g. ``price``/``paidPrice``).
+        gateway_currency: Currency reported by iyzico.
 
     Returns:
-        True if signature is valid, False otherwise
+        True if amount and currency match, False otherwise (caller should reject
+        and log the mismatch).
+    """
+    try:
+        expected_dec = Decimal(str(expected_amount))
+        gateway_dec = Decimal(str(gateway_amount))
+    except (InvalidOperation, TypeError, ValueError):
+        logger.warning(
+            "Payment amount verification failed: non-numeric amount "
+            f"(expected={expected_amount!r}, gateway={gateway_amount!r})"
+        )
+        return False
+
+    if expected_dec != gateway_dec:
+        logger.warning(f"Payment amount mismatch: expected={expected_dec}, gateway={gateway_dec}")
+        return False
+
+    # Compare currency only when both are provided; iyzico may omit it.
+    if expected_currency and gateway_currency:
+        if str(expected_currency).upper() != str(gateway_currency).upper():
+            logger.warning(
+                f"Payment currency mismatch: expected={expected_currency}, "
+                f"gateway={gateway_currency}"
+            )
+            return False
+
+    return True
+
+
+def compute_iyzico_webhook_signature(secret_key: str, webhook_data: Dict[str, Any]) -> str:
+    """
+    Compute the expected iyzico webhook signature (``X-IYZ-SIGNATURE-V3``).
+
+    iyzico signs a plain **concatenation** (no separator) of specific named
+    fields, where the merchant ``secretKey`` is both the first element of the
+    concatenated string *and* the HMAC key. The digest is HMAC-SHA256, hex
+    encoded. This matches the official iyzico webhook documentation
+    (https://docs.iyzico.com/en/advanced/webhook) and is intentionally
+    different from the API *response* signature scheme used by the SDK's
+    ``calculate_hmac_sha256_signature`` (which colon-joins fields and does not
+    include the secret in the message).
+
+    Two payload shapes are supported:
+
+    * **Direct / IYZICO format**::
+
+          secretKey + iyziEventType + paymentId + paymentConversationId + status
+
+    * **HPP (Hosted Payment Page) format** (when a ``token`` field is present)::
+
+          secretKey + iyziEventType + iyziPaymentId + token + paymentConversationId + status
+
+    Args:
+        secret_key: Merchant ``IYZICO_SECRET_KEY`` (the API secret key).
+        webhook_data: Parsed webhook JSON body.
+
+    Returns:
+        Lower-case hex HMAC-SHA256 signature string.
+    """
+
+    def _field(*names: str) -> str:
+        """Return the first present field value as a string ('' if absent)."""
+        for name in names:
+            value = webhook_data.get(name)
+            if value is not None:
+                return str(value)
+        return ""
+
+    event_type = _field("iyziEventType")
+    # iyzico documents the conversation field as paymentConversationId; older/
+    # alternate payloads use conversationId. Accept either.
+    conversation_id = _field("paymentConversationId", "conversationId")
+    status = _field("status")
+    token = webhook_data.get("token")
+
+    if token:
+        # HPP format
+        message = (
+            secret_key
+            + event_type
+            + _field("iyziPaymentId", "paymentId")
+            + str(token)
+            + conversation_id
+            + status
+        )
+    else:
+        # Direct / IYZICO format
+        message = secret_key + event_type + _field("paymentId") + conversation_id + status
+
+    # Mirror the official SDK's byte handling: utf-8 key, utf-8 message.
+    return hmac.new(
+        secret_key.encode("utf-8"),
+        message.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def verify_webhook_signature(payload: bytes, signature: str, secret: str) -> bool:
+    """
+    Verify an iyzico webhook signature (``X-IYZ-SIGNATURE-V3``).
+
+    iyzico computes the signature over a concatenation of named fields keyed by
+    the merchant ``secretKey`` -- it does **not** HMAC the raw request body, and
+    it does **not** use a separate "webhook secret". See
+    :func:`compute_iyzico_webhook_signature` for the exact scheme.
+
+    Args:
+        payload: Raw request body as bytes (parsed internally to extract the
+            signed fields).
+        signature: Signature from the ``X-IYZ-SIGNATURE-V3`` request header.
+        secret: Merchant ``IYZICO_SECRET_KEY`` used as the HMAC key.
+
+    Returns:
+        True if the signature is valid, False otherwise.
+
+    Security:
+        Fails **closed**: returns ``False`` when the secret is missing, the
+        signature is missing, or the body cannot be parsed. A missing secret is
+        a configuration error, never an authentic request.
 
     Example:
-        >>> import hashlib
-        >>> import hmac
-        >>> payload = b'{"event": "payment.success"}'
-        >>> secret = "my-secret-key"
-        >>> sig = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-        >>> verify_webhook_signature(payload, sig, secret)
+        >>> import json
+        >>> secret = "merchant-secret-key"
+        >>> body = json.dumps({
+        ...     "iyziEventType": "PAYMENT_API",
+        ...     "paymentId": "12345",
+        ...     "paymentConversationId": "conv-1",
+        ...     "status": "SUCCESS",
+        ... }).encode()
+        >>> data = json.loads(body)
+        >>> sig = compute_iyzico_webhook_signature(secret, data)
+        >>> verify_webhook_signature(body, sig, secret)
         True
-        >>> verify_webhook_signature(payload, "invalid", secret)
+        >>> verify_webhook_signature(body, "invalid", secret)
         False
     """
     if not secret:
-        # If no secret is configured, skip validation
-        logger.warning("Webhook secret not configured, skipping signature validation")
-        return True
+        # SECURITY: fail closed. A missing secret means the request is
+        # unverifiable, not authentic. The decision to skip validation (if
+        # ever) belongs to the caller, behind an explicit opt-in.
+        logger.warning("Webhook secret not configured; rejecting unverifiable webhook")
+        return False
 
     if not signature:
         logger.warning("Webhook signature missing")
         return False
 
     try:
-        # Compute expected signature
-        expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+        import json
 
-        # Use constant-time comparison to prevent timing attacks
+        webhook_data = json.loads(payload)
+        if not isinstance(webhook_data, dict):
+            logger.warning("Webhook body is not a JSON object; rejecting")
+            return False
+
+        expected = compute_iyzico_webhook_signature(secret, webhook_data)
+
+        # Constant-time comparison to prevent timing attacks.
         is_valid = hmac.compare_digest(signature, expected)
 
         if not is_valid:
@@ -720,7 +862,8 @@ def verify_webhook_signature(payload: bytes, signature: str, secret: str) -> boo
 
         return is_valid
 
-    except Exception as e:
+    except (ValueError, TypeError) as e:
+        # ValueError covers json.JSONDecodeError (malformed body).
         logger.error(f"Error verifying webhook signature: {e}")
         return False
 

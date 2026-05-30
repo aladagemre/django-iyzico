@@ -7,12 +7,12 @@ SECURITY CRITICAL: Card masking tests ensure PCI DSS compliance.
 import hashlib
 import hmac
 from decimal import Decimal
-from unittest.mock import patch
 
 import pytest
 
 from django_iyzico.exceptions import ValidationError
 from django_iyzico.utils import (
+    compute_iyzico_webhook_signature,
     extract_card_info,
     format_address_data,
     format_buyer_data,
@@ -24,6 +24,7 @@ from django_iyzico.utils import (
     sanitize_log_data,
     validate_amount,
     validate_payment_data,
+    verify_payment_amount,
     verify_webhook_signature,
 )
 
@@ -682,87 +683,138 @@ class TestSanitizeLogData:
         assert result == {}
 
 
+def _reference_iyzico_webhook_signature(secret: str, data: dict) -> str:
+    """
+    Independent reference implementation of the iyzico webhook signature
+    (X-IYZ-SIGNATURE-V3), used to validate the production code without simply
+    re-running it. Concatenation (no separator), secret key prepended AND used
+    as the HMAC key, HMAC-SHA256, hex.
+    """
+    event_type = str(data.get("iyziEventType", "") or "")
+    conversation_id = str(
+        data.get("paymentConversationId", data.get("conversationId", "")) or ""
+    )
+    status = str(data.get("status", "") or "")
+    if data.get("token"):
+        payment_id = str(data.get("iyziPaymentId", data.get("paymentId", "")) or "")
+        message = secret + event_type + payment_id + str(data["token"]) + conversation_id + status
+    else:
+        payment_id = str(data.get("paymentId", "") or "")
+        message = secret + event_type + payment_id + conversation_id + status
+    return hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
+
+
 class TestVerifyWebhookSignature:
-    """Test webhook signature verification - SECURITY CRITICAL."""
+    """Test webhook signature verification - SECURITY CRITICAL.
+
+    iyzico signs the X-IYZ-SIGNATURE-V3 header over a concatenation of named
+    fields keyed by the merchant secret key (NOT an HMAC of the raw body keyed
+    by a separate webhook secret).
+    """
+
+    DIRECT_PAYLOAD = {
+        "iyziEventType": "PAYMENT_API",
+        "paymentId": "12345",
+        "paymentConversationId": "conv-1",
+        "status": "SUCCESS",
+    }
 
     def test_valid_signature_returns_true(self):
-        """Test valid signature is accepted."""
-        payload = b'{"test": "data"}'
-        secret = "test-secret"
-        signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+        """A signature computed with the real iyzico scheme is accepted."""
+        import json
+
+        secret = "merchant-secret-key"
+        payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        signature = _reference_iyzico_webhook_signature(secret, self.DIRECT_PAYLOAD)
 
         assert verify_webhook_signature(payload, signature, secret) is True
+
+    def test_production_helper_matches_reference(self):
+        """compute_iyzico_webhook_signature matches the independent reference."""
+        secret = "merchant-secret-key"
+        assert compute_iyzico_webhook_signature(
+            secret, self.DIRECT_PAYLOAD
+        ) == _reference_iyzico_webhook_signature(secret, self.DIRECT_PAYLOAD)
+
+    def test_hpp_format_signature(self):
+        """HPP-format payload (with token) uses the documented field order."""
+        import json
+
+        secret = "merchant-secret-key"
+        data = {
+            "iyziEventType": "HPP_API",
+            "iyziPaymentId": "999",
+            "token": "tok-abc",
+            "paymentConversationId": "c2",
+            "status": "SUCCESS",
+        }
+        payload = json.dumps(data).encode("utf-8")
+        signature = _reference_iyzico_webhook_signature(secret, data)
+        assert verify_webhook_signature(payload, signature, secret) is True
+
+    def test_old_raw_body_scheme_is_rejected(self):
+        """REGRESSION: the previous (incorrect) raw-body HMAC must now fail.
+
+        The old implementation computed HMAC(secret, raw_body). A signature
+        produced that way must no longer validate, otherwise the fix is moot.
+        """
+        import json
+
+        secret = "merchant-secret-key"
+        payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        old_signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+
+        assert verify_webhook_signature(payload, old_signature, secret) is False
 
     def test_invalid_signature_returns_false(self):
         """Test invalid signature is rejected."""
-        payload = b'{"test": "data"}'
-        secret = "test-secret"
+        import json
 
-        assert verify_webhook_signature(payload, "invalid-signature", secret) is False
+        payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        assert verify_webhook_signature(payload, "invalid-signature", "secret") is False
 
-    def test_no_secret_configured_returns_true_with_warning(self):
-        """Test that missing secret logs warning but allows."""
-        payload = b'{"test": "data"}'
+    def test_no_secret_configured_fails_closed(self):
+        """SECURITY: missing secret must FAIL CLOSED (reject), not allow."""
+        import json
 
-        # Empty secret should return True (no validation)
-        result = verify_webhook_signature(payload, "any-signature", "")
-        assert result is True
+        payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        # Empty secret should return False (cannot verify -> reject).
+        assert verify_webhook_signature(payload, "any-signature", "") is False
 
     def test_no_signature_provided_returns_false(self):
         """Test that missing signature is rejected."""
-        payload = b'{"test": "data"}'
-        secret = "test-secret"
+        import json
 
-        # Empty signature should return False
-        result = verify_webhook_signature(payload, "", secret)
-        assert result is False
+        payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        assert verify_webhook_signature(payload, "", "secret") is False
 
-    def test_signature_mismatch_returns_false(self):
-        """Test that mismatched signature is rejected."""
-        payload = b'{"test": "data"}'
-        secret = "test-secret"
-        wrong_secret = "wrong-secret"
-        signature = hmac.new(wrong_secret.encode(), payload, hashlib.sha256).hexdigest()
+    def test_signature_with_wrong_secret_returns_false(self):
+        """A signature computed under a different secret is rejected."""
+        import json
 
-        result = verify_webhook_signature(payload, signature, secret)
-        assert result is False
+        payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        signature = _reference_iyzico_webhook_signature("wrong-secret", self.DIRECT_PAYLOAD)
 
-    def test_exception_during_verification_returns_false(self):
-        """Test exception handling during signature verification."""
-        payload = b'{"test": "data"}'
-        secret = "test-secret"
+        assert verify_webhook_signature(payload, signature, "right-secret") is False
 
-        # Mock hmac.new to raise an exception
-        with patch("django_iyzico.utils.hmac.new") as mock_hmac:
-            mock_hmac.side_effect = Exception("Mocked exception")
-
-            result = verify_webhook_signature(payload, "signature", secret)
-            assert result is False
+    def test_malformed_body_returns_false(self):
+        """A body that is not valid JSON fails closed."""
+        assert verify_webhook_signature(b"not json", "anything", "secret") is False
 
     def test_different_payload_invalidates_signature(self):
         """Test that signature validation is payload-specific."""
-        payload1 = b'{"test": "data1"}'
-        payload2 = b'{"test": "data2"}'
-        secret = "test-secret"
+        import json
 
-        # Generate signature for payload1
-        signature = hmac.new(secret.encode(), payload1, hashlib.sha256).hexdigest()
+        secret = "merchant-secret-key"
+        data2 = dict(self.DIRECT_PAYLOAD, status="FAILURE")
 
-        # Signature should be valid for payload1
+        payload1 = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
+        payload2 = json.dumps(data2).encode("utf-8")
+        signature = _reference_iyzico_webhook_signature(secret, self.DIRECT_PAYLOAD)
+
         assert verify_webhook_signature(payload1, signature, secret) is True
-
-        # But not valid for payload2
+        # Tampering with a signed field invalidates the signature.
         assert verify_webhook_signature(payload2, signature, secret) is False
-
-    def test_uses_constant_time_comparison(self):
-        """Test that constant-time comparison is used (timing attack prevention)."""
-        payload = b'{"test": "data"}'
-        secret = "test-secret"
-        signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-
-        # Verify that hmac.compare_digest is used (this is implicit in the implementation)
-        # The test just verifies the function works correctly
-        assert verify_webhook_signature(payload, signature, secret) is True
 
 
 class TestIsIpAllowed:
@@ -856,3 +908,31 @@ class TestIsIpAllowed:
         assert is_ip_allowed("192.168.1.0", allowed_ips) is True
         assert is_ip_allowed("192.168.1.3", allowed_ips) is True
         assert is_ip_allowed("192.168.1.4", allowed_ips) is False
+
+
+class TestVerifyPaymentAmount:
+    """Test server-side amount/currency validation (H-02)."""
+
+    def test_matching_amount_and_currency(self):
+        assert verify_payment_amount("100.00", "TRY", "100.0", "TRY") is True
+
+    def test_decimal_precision_normalized(self):
+        # 100 vs 100.00 must be treated as equal.
+        assert verify_payment_amount(Decimal("100"), "TRY", "100.00", "TRY") is True
+
+    def test_amount_mismatch_rejected(self):
+        assert verify_payment_amount("100.00", "TRY", "1.00", "TRY") is False
+
+    def test_currency_mismatch_rejected(self):
+        assert verify_payment_amount("100.00", "TRY", "100.00", "USD") is False
+
+    def test_currency_case_insensitive(self):
+        assert verify_payment_amount("100.00", "try", "100.00", "TRY") is True
+
+    def test_missing_currency_only_checks_amount(self):
+        # When currency is not provided by gateway, only amount is compared.
+        assert verify_payment_amount("100.00", "TRY", "100.00", None) is True
+
+    def test_non_numeric_amount_rejected(self):
+        assert verify_payment_amount("abc", "TRY", "100.00", "TRY") is False
+        assert verify_payment_amount("100.00", "TRY", None, "TRY") is False
