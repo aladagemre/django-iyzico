@@ -8,18 +8,26 @@ import json
 import logging
 from typing import Optional
 
+from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .client import IyzicoClient
-from .exceptions import ThreeDSecureError
+from .exceptions import IyzicoError, ThreeDSecureError
+from .monitoring import get_monitoring_service
 from .settings import iyzico_settings
 from .signals import threeds_completed, threeds_failed, webhook_received
-from .utils import get_client_ip, is_ip_allowed, verify_webhook_signature
+from .utils import (
+    get_client_ip,
+    is_ip_allowed,
+    sanitize_log_data,
+    verify_webhook_signature,
+)
 
 logger = logging.getLogger(__name__)
+security_logger = logging.getLogger("django_iyzico.security")
 
 # Rate limiting constants
 THREEDS_CALLBACK_RATE_LIMIT = 30  # requests per minute per IP
@@ -152,7 +160,9 @@ def threeds_callback_view(request: HttpRequest) -> HttpResponse:
         )
 
     # Safe token logging - check length before accessing prefix
-    token_log = f"token_prefix={token[:6]}***" if len(token) >= 6 else "token=<too_short>"
+    token_log = (
+        f"token_prefix={token[:6]}***" if len(token) >= 6 else "token=<too_short>"
+    )
     logger.info(f"3DS callback received - {token_log}")
 
     try:
@@ -350,69 +360,164 @@ def webhook_view(request: HttpRequest) -> JsonResponse:
             status=403,
         )
 
-    # Verify webhook signature (if configured)
+    # Verify webhook signature.
+    #
+    # iyzico signs notifications in the `X-IYZ-SIGNATURE-V3` header using the
+    # merchant secret key over a concatenation of named fields (see
+    # `verify_webhook_signature`). We fail closed: if a secret is configured we
+    # REQUIRE a valid signature. In DEBUG with no secret, validation is skipped
+    # (loudly warned above) to ease local testing only.
     if webhook_secret:
-        signature = request.META.get("HTTP_X_IYZICO_SIGNATURE", "")
+        signature = request.META.get("HTTP_X_IYZ_SIGNATURE_V3", "")
         payload = request.body
 
         if not verify_webhook_signature(payload, signature, webhook_secret):
             logger.warning("Webhook rejected - invalid signature")
+            get_monitoring_service().log_webhook_rejected(
+                reason="invalid_signature", source_ip=client_ip
+            )
             return JsonResponse(
                 {"status": "error", "message": "Invalid signature"},
                 status=403,
             )
 
+    # Parse webhook data. A malformed body is not retryable, so we ack with 200.
     try:
-        # Parse webhook data
-        try:
-            webhook_data = json.loads(request.body)
-        except json.JSONDecodeError as e:
-            logger.error(f"Invalid webhook JSON: {str(e)}")
-            return JsonResponse(
-                {"status": "error", "message": "Invalid JSON"},
-                status=200,  # Still return 200 to avoid retry
-            )
-
-        # Extract event information
-        event_type = webhook_data.get("iyziEventType")
-        payment_id = webhook_data.get("paymentId")
-        conversation_id = webhook_data.get("conversationId")
-
-        logger.info(
-            f"Webhook event - type={event_type}, "
-            f"payment_id={payment_id}, "
-            f"conversation_id={conversation_id}"
+        webhook_data = json.loads(request.body)
+    except json.JSONDecodeError as e:
+        logger.error(f"Invalid webhook JSON: {str(e)}")
+        return JsonResponse(
+            {"status": "error", "message": "Invalid JSON"},
+            status=200,  # Still return 200 to avoid retry
         )
 
-        # Log full webhook data (for debugging)
-        logger.debug(f"Webhook data: {webhook_data}")
+    if not isinstance(webhook_data, dict):
+        logger.warning("Webhook body is not a JSON object; ignoring")
+        return JsonResponse(
+            {"status": "error", "message": "Invalid payload"},
+            status=200,
+        )
 
-        # Trigger signal for webhook processing
-        # Users should connect to this signal to handle webhooks
+    # Extract event information (untrusted hint only until re-confirmed below).
+    event_type = webhook_data.get("iyziEventType")
+    payment_id = webhook_data.get("paymentId")
+    conversation_id = webhook_data.get("conversationId") or webhook_data.get(
+        "paymentConversationId"
+    )
+
+    logger.info(
+        f"Webhook event - type={event_type}, "
+        f"payment_id={payment_id}, "
+        f"conversation_id={conversation_id}"
+    )
+
+    # SECURITY: never log the raw untrusted body. Sanitize PII/secrets and use
+    # repr to neutralize log-injection (embedded newlines / fake log lines).
+    logger.debug("Webhook data: %r", sanitize_log_data(webhook_data))
+
+    # Fast-path idempotency check: if this event was already fully processed,
+    # short-circuit. (The authoritative guard is the insert below, after
+    # re-confirmation; this read just avoids a redundant API call for replays.)
+    from .models import ProcessedWebhookEvent
+
+    event_key = ProcessedWebhookEvent.build_event_key(event_type, payment_id)
+    if (
+        payment_id
+        and ProcessedWebhookEvent.objects.filter(event_key=event_key).exists()
+    ):
+        logger.info(f"Webhook event already processed, skipping: {event_key}")
+        return JsonResponse(
+            {"status": "success", "message": "Already processed"},
+            status=200,
+        )
+
+    # SECURITY: re-confirm the payment server-side. The webhook body is a
+    # forgeable hint; the authoritative state comes from the iyzico API. We act
+    # only on the API-confirmed status and pass it to handlers as `verified`.
+    #
+    # Re-confirm BEFORE recording idempotency so a transient API failure does
+    # not permanently mark the event processed (iyzico can redeliver and we will
+    # retry the confirmation).
+    confirmed_response = None
+    confirmed_status = None
+    if payment_id or conversation_id:
+        try:
+            client = IyzicoClient()
+            response = client.retrieve_payment(
+                payment_id=payment_id, conversation_id=conversation_id
+            )
+            confirmed_response = response.to_dict()
+            confirmed_status = response.status
+        except IyzicoError as e:
+            # Do NOT convert a confirmation failure into a success. Emit a
+            # security event and ack with 200 (so iyzico stops retrying) but do
+            # not fire the confirmed signal.
+            logger.error(f"Webhook re-confirmation failed: {str(e)}")
+            security_logger.warning(
+                "Webhook payment re-confirmation failed",
+                extra={
+                    "security_data": {
+                        "event": "webhook_reconfirmation_failed",
+                        "payment_id": str(payment_id),
+                        "source_ip": client_ip,
+                    }
+                },
+            )
+            return JsonResponse(
+                {"status": "error", "message": "Could not confirm payment"},
+                status=200,
+            )
+
+    # Record idempotency now (after confirmation, before dispatch). Concurrent
+    # deliveries race on the UNIQUE constraint; the loser treats the event as
+    # already processed and does not re-dispatch.
+    if payment_id:
+        try:
+            _, created = ProcessedWebhookEvent.objects.get_or_create(
+                event_key=event_key,
+                defaults={
+                    "event_type": event_type or "",
+                    "payment_id": str(payment_id),
+                    "conversation_id": str(conversation_id or ""),
+                },
+            )
+        except IntegrityError:
+            created = False
+        if not created:
+            logger.info(f"Webhook event already processed, skipping: {event_key}")
+            return JsonResponse(
+                {"status": "success", "message": "Already processed"},
+                status=200,
+            )
+
+    # Trigger signal for webhook processing. Handlers should rely on the
+    # API-confirmed data (`verified=True`, `confirmed_response`) rather than the
+    # raw body. `data` is retained for backward compatibility.
+    try:
         webhook_received.send(
             sender=None,
             event_type=event_type,
             payment_id=payment_id,
             conversation_id=conversation_id,
             data=webhook_data,
+            verified=confirmed_response is not None,
+            confirmed_status=confirmed_status,
+            confirmed_response=confirmed_response,
             request=request,
         )
-
-        # Return success immediately
-        # Actual processing should be done asynchronously via signal handlers
+    except Exception as e:
+        # A downstream handler raised. Surface to monitoring but still ack 200
+        # to avoid provider retry storms (the event is already recorded).
+        logger.error(f"Error in webhook signal handler: {str(e)}", exc_info=True)
         return JsonResponse(
-            {"status": "success", "message": "Webhook received"},
+            {"status": "error", "message": "Handler error"},
             status=200,
         )
 
-    except Exception as e:
-        # Log error but still return 200 to avoid webhook retry spam
-        logger.error(f"Error processing webhook: {str(e)}", exc_info=True)
-
-        return JsonResponse(
-            {"status": "error", "message": "Internal error"},
-            status=200,  # Still 200 to avoid retry
-        )
+    return JsonResponse(
+        {"status": "success", "message": "Webhook received"},
+        status=200,
+    )
 
 
 def _handle_3ds_success(request: HttpRequest, response) -> HttpResponse:
@@ -434,8 +539,12 @@ def _handle_3ds_success(request: HttpRequest, response) -> HttpResponse:
     from django.conf import settings
 
     # Try to get success URL from various sources, with validation
-    session_url = _validate_redirect_url(request.session.get("iyzico_success_url"), request)
-    settings_url = _validate_redirect_url(getattr(settings, "IYZICO_SUCCESS_URL", None), request)
+    session_url = _validate_redirect_url(
+        request.session.get("iyzico_success_url"), request
+    )
+    settings_url = _validate_redirect_url(
+        getattr(settings, "IYZICO_SUCCESS_URL", None), request
+    )
 
     success_url = session_url or settings_url or "/payment/success/"
 
@@ -487,8 +596,12 @@ def _handle_3ds_error(
     from django.conf import settings
 
     # Try to get error URL from various sources, with validation
-    session_url = _validate_redirect_url(request.session.get("iyzico_error_url"), request)
-    settings_url = _validate_redirect_url(getattr(settings, "IYZICO_ERROR_URL", None), request)
+    session_url = _validate_redirect_url(
+        request.session.get("iyzico_error_url"), request
+    )
+    settings_url = _validate_redirect_url(
+        getattr(settings, "IYZICO_ERROR_URL", None), request
+    )
 
     error_url = session_url or settings_url or "/payment/error/"
 

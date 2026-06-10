@@ -1,6 +1,6 @@
 """Django settings configuration for django-iyzico."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -91,14 +91,26 @@ class IyzicoSettings:
         return get_setting("WEBHOOK_URL", default="/iyzico/webhook/")
 
     @property
-    def webhook_secret(self) -> str:
+    def webhook_secret(self) -> Optional[str]:
         """
-        Webhook secret for signature validation.
+        Merchant secret key used to verify iyzico webhook signatures.
 
-        If set, webhook requests will be validated using HMAC-SHA256 signature.
-        Leave empty to disable signature validation.
+        iyzico signs webhook notifications (header ``X-IYZ-SIGNATURE-V3``) with
+        the merchant ``secretKey`` -- the SAME value as ``IYZICO_SECRET_KEY``,
+        not a separate "webhook secret". For convenience this defaults to
+        ``IYZICO_SECRET_KEY`` when ``IYZICO_WEBHOOK_SECRET`` is not explicitly
+        set, so signature validation works out of the box once the webhook
+        feature is enabled on your iyzico account.
+
+        The sentinel is ``None`` (not ``""``): an unset secret is treated as a
+        configuration error (validation fails closed), never as "disabled".
         """
-        return get_setting("WEBHOOK_SECRET", default="")
+        explicit = get_setting("WEBHOOK_SECRET", default=None)
+        if explicit:
+            return explicit
+        # Fall back to the merchant secret key, which is what iyzico actually
+        # signs webhooks with.
+        return get_setting("SECRET_KEY", default=None)
 
     @property
     def webhook_allowed_ips(self) -> List[str]:

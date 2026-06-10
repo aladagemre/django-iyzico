@@ -6,7 +6,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("django_iyzico", "0002_add_payment_method_model"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),

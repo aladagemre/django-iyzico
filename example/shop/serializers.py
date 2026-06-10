@@ -72,7 +72,9 @@ class OrderSerializer(serializers.ModelSerializer):
     payment_status_display = serializers.CharField(
         source="get_payment_status_display", read_only=True
     )
-    order_status_display = serializers.CharField(source="get_order_status_display", read_only=True)
+    order_status_display = serializers.CharField(
+        source="get_order_status_display", read_only=True
+    )
     total = serializers.SerializerMethodField()
     item_count = serializers.SerializerMethodField()
 
@@ -142,7 +144,9 @@ class PaymentRequestSerializer(serializers.Serializer):
     # Order details
     product_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1, default=1)
-    currency = serializers.ChoiceField(choices=["TRY", "USD", "EUR", "GBP"], default="TRY")
+    currency = serializers.ChoiceField(
+        choices=["TRY", "USD", "EUR", "GBP"], default="TRY"
+    )
     installment = serializers.IntegerField(min_value=1, default=1)
 
     # Card details
@@ -202,7 +206,9 @@ class RefundRequestSerializer(serializers.Serializer):
         required=False,
         help_text="Amount to refund (leave empty for full refund)",
     )
-    reason = serializers.CharField(max_length=500, required=False, help_text="Reason for refund")
+    reason = serializers.CharField(
+        max_length=500, required=False, help_text="Reason for refund"
+    )
 
     def validate_amount(self, value):
         """Validate refund amount."""

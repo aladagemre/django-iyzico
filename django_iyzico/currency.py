@@ -144,7 +144,9 @@ def validate_currency(currency: str) -> str:
 
     if not is_valid_currency(normalized):
         supported = ", ".join(Currency.values())
-        raise ValueError(f"Unsupported currency: {currency}. " f"Supported currencies: {supported}")
+        raise ValueError(
+            f"Unsupported currency: {currency}. Supported currencies: {supported}"
+        )
 
     return normalized
 

@@ -260,7 +260,9 @@ class IyzicoPaymentAdminMixin:
                         show_symbol=True, show_code=False
                     )
                     return format_html(
-                        '{} <span style="color: #666;">(paid: {})</span>', formatted, paid_formatted
+                        '{} <span style="color: #666;">(paid: {})</span>',
+                        formatted,
+                        paid_formatted,
                     )
 
                 return formatted
@@ -361,7 +363,9 @@ class IyzicoPaymentAdminMixin:
         from django.utils.html import escape
 
         if not hasattr(obj, "has_installment") or not obj.has_installment():
-            return mark_safe('<p style="color: #666;">No installment applied - single payment</p>')
+            return mark_safe(
+                '<p style="color: #666;">No installment applied - single payment</p>'
+            )
 
         # Get installment details if method is available
         if hasattr(obj, "get_installment_details"):
@@ -381,7 +385,9 @@ class IyzicoPaymentAdminMixin:
                 details["base_amount"] = obj.amount
 
         if not details:
-            return mark_safe('<p style="color: #666;">Installment details not available</p>')
+            return mark_safe(
+                '<p style="color: #666;">Installment details not available</p>'
+            )
 
         # Build HTML table with properly escaped values
         currency = escape(str(obj.currency)) if hasattr(obj, "currency") else "TRY"
@@ -408,18 +414,19 @@ class IyzicoPaymentAdminMixin:
             )
             count = escape(str(details["installment_count"]))
             html_parts.append(
-                f'<td style="padding: 8px; border: 1px solid #ddd;">' f"{count}x</td>"
+                f'<td style="padding: 8px; border: 1px solid #ddd;">{count}x</td>'
             )
             html_parts.append("</tr>")
 
         if "base_amount" in details:
             html_parts.append("<tr>")
             html_parts.append(
-                '<td style="padding: 8px; border: 1px solid #ddd;">' "Base Amount</td>"
+                '<td style="padding: 8px; border: 1px solid #ddd;">Base Amount</td>'
             )
             amount = escape(str(details["base_amount"]))
             html_parts.append(
-                f'<td style="padding: 8px; border: 1px solid #ddd;">' f"{amount} {currency}</td>"
+                f'<td style="padding: 8px; border: 1px solid #ddd;">'
+                f"{amount} {currency}</td>"
             )
             html_parts.append("</tr>")
 
@@ -446,7 +453,8 @@ class IyzicoPaymentAdminMixin:
                 rate_text += " (Zero Interest)"
             html_parts.append("<tr>")
             html_parts.append(
-                '<td style="padding: 8px; border: 1px solid #ddd;">' "Installment Rate</td>"
+                '<td style="padding: 8px; border: 1px solid #ddd;">'
+                "Installment Rate</td>"
             )
             html_parts.append(
                 f'<td style="padding: 8px; border: 1px solid #ddd; '
@@ -456,10 +464,13 @@ class IyzicoPaymentAdminMixin:
 
         if "total_fee" in details:
             html_parts.append("<tr>")
-            html_parts.append('<td style="padding: 8px; border: 1px solid #ddd;">' "Total Fee</td>")
+            html_parts.append(
+                '<td style="padding: 8px; border: 1px solid #ddd;">Total Fee</td>'
+            )
             fee = escape(str(details["total_fee"]))
             html_parts.append(
-                f'<td style="padding: 8px; border: 1px solid #ddd;">' f"{fee} {currency}</td>"
+                f'<td style="padding: 8px; border: 1px solid #ddd;">'
+                f"{fee} {currency}</td>"
             )
             html_parts.append("</tr>")
 
@@ -478,10 +489,12 @@ class IyzicoPaymentAdminMixin:
 
         if hasattr(obj, "bin_number") and obj.bin_number:
             html_parts.append("<tr>")
-            html_parts.append('<td style="padding: 8px; border: 1px solid #ddd;">' "Card BIN</td>")
+            html_parts.append(
+                '<td style="padding: 8px; border: 1px solid #ddd;">Card BIN</td>'
+            )
             bin_num = escape(str(obj.bin_number))
             html_parts.append(
-                f'<td style="padding: 8px; border: 1px solid #ddd;">' f"{bin_num}</td>"
+                f'<td style="padding: 8px; border: 1px solid #ddd;">{bin_num}</td>'
             )
             html_parts.append("</tr>")
 
@@ -493,7 +506,9 @@ class IyzicoPaymentAdminMixin:
             total = details.get("total_with_fees", 0)
             if base and total:
                 fee_amount = total - base
-                html_parts.append('<p style="margin-top: 10px; color: #666; ' 'font-size: 12px;">')
+                html_parts.append(
+                    '<p style="margin-top: 10px; color: #666; font-size: 12px;">'
+                )
                 fee_escaped = escape(str(fee_amount))
                 html_parts.append(
                     f"<em>Customer pays {fee_escaped} {currency} "
@@ -516,7 +531,9 @@ class IyzicoPaymentAdminMixin:
             HTML formatted currency display
         """
         try:
-            if hasattr(obj, "get_currency_symbol") and hasattr(obj, "get_currency_name"):
+            if hasattr(obj, "get_currency_symbol") and hasattr(
+                obj, "get_currency_name"
+            ):
                 symbol = obj.get_currency_symbol()
                 name = obj.get_currency_name()
                 code = obj.currency
@@ -649,7 +666,9 @@ class IyzicoPaymentAdminMixin:
         # Success message
         if refunded_count > 0:
             self.message_user(
-                request, f"Successfully refunded {refunded_count} payment(s).", level="success"
+                request,
+                f"Successfully refunded {refunded_count} payment(s).",
+                level="success",
             )
 
         if failed_count > 0:
@@ -764,7 +783,9 @@ class IyzicoPaymentAdminMixin:
 
     export_csv.short_description = _("Export selected payments to CSV")
 
-    def has_delete_permission(self, request: HttpRequest, obj: Optional[Any] = None) -> bool:
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Optional[Any] = None
+    ) -> bool:
         """
         Prevent deletion of successful payments.
 
@@ -1021,7 +1042,9 @@ try:
                     total_amount += stats["total"] or Decimal("0.00")
                     # Get currency from subscription plan if available
                     if hasattr(subscription, "plan") and subscription.plan:
-                        currency = getattr(subscription.plan, "currency", "TRY") or "TRY"
+                        currency = (
+                            getattr(subscription.plan, "currency", "TRY") or "TRY"
+                        )
 
             if total_payments == 0:
                 return mark_safe('<span style="color: #999;">No usage</span>')
@@ -1092,7 +1115,8 @@ try:
 
             # Header
             html_parts.append(
-                '<h3 style="margin-top: 0; color: #495057;">' "Payment Method Usage Analytics</h3>"
+                '<h3 style="margin-top: 0; color: #495057;">'
+                "Payment Method Usage Analytics</h3>"
             )
 
             # Statistics grid
@@ -1168,7 +1192,7 @@ try:
                 from django.utils.timesince import timesince
 
                 html_parts.append(
-                    '<div style="color: #6c757d; font-size: 13px; ' 'margin-top: 10px;">'
+                    '<div style="color: #6c757d; font-size: 13px; margin-top: 10px;">'
                 )
                 timesince_str = escape(timesince(obj.last_used_at))
                 html_parts.append(f"<strong>Last Used:</strong> {timesince_str} ago ")
@@ -1189,7 +1213,9 @@ try:
             html_parts.append('<div style="color: #6c757d; font-size: 12px;">')
             brand = escape(obj.get_card_brand_display())
             last_four = escape(str(obj.card_last_four))
-            html_parts.append(f"<strong>Card:</strong> {brand} ending in {last_four}<br>")
+            html_parts.append(
+                f"<strong>Card:</strong> {brand} ending in {last_four}<br>"
+            )
             month = escape(str(obj.expiry_month))
             year = escape(str(obj.expiry_year))
             html_parts.append(f"<strong>Expires:</strong> {month}/{year}")
@@ -1293,7 +1319,9 @@ try:
                     deleted_count += 1
 
                 except Exception as e:
-                    logger.error(f"Failed to delete payment method {payment_method.id}: {e}")
+                    logger.error(
+                        f"Failed to delete payment method {payment_method.id}: {e}"
+                    )
                     self.message_user(
                         request,
                         f"Failed to delete payment method {payment_method.id}: {str(e)}",
@@ -1668,14 +1696,18 @@ try:
             html_parts.append('<th style="padding: 8px; text-align: left;">Date</th>')
             html_parts.append('<th style="padding: 8px; text-align: left;">Amount</th>')
             html_parts.append('<th style="padding: 8px; text-align: left;">Status</th>')
-            html_parts.append('<th style="padding: 8px; text-align: left;">Attempt</th>')
+            html_parts.append(
+                '<th style="padding: 8px; text-align: left;">Attempt</th>'
+            )
             html_parts.append("</tr>")
 
             for payment in payments:
                 html_parts.append('<tr style="border-bottom: 1px solid #ddd;">')
                 date_str = escape(payment.created_at.strftime("%Y-%m-%d %H:%M"))
                 html_parts.append(f'<td style="padding: 8px;">{date_str}</td>')
-                amount_str = f"{escape(str(payment.amount))} {escape(str(payment.currency))}"
+                amount_str = (
+                    f"{escape(str(payment.amount))} {escape(str(payment.currency))}"
+                )
                 html_parts.append(f'<td style="padding: 8px;">{amount_str}</td>')
                 html_parts.append(
                     f'<td style="padding: 8px;">{escape(payment.get_status_display())}</td>'
@@ -1697,7 +1729,9 @@ try:
 
         get_payment_history.short_description = _("Recent Payments")
 
-        def cancel_subscriptions(self, request: HttpRequest, queryset: QuerySet) -> None:
+        def cancel_subscriptions(
+            self, request: HttpRequest, queryset: QuerySet
+        ) -> None:
             """Cancel selected subscriptions."""
             from .subscription_manager import SubscriptionManager
 
@@ -1721,7 +1755,9 @@ try:
 
         cancel_subscriptions.short_description = _("Cancel selected subscriptions")
 
-        def process_billing_manually(self, request: HttpRequest, queryset: QuerySet) -> None:
+        def process_billing_manually(
+            self, request: HttpRequest, queryset: QuerySet
+        ) -> None:
             """Process billing for selected subscriptions manually."""
             self.message_user(
                 request,
@@ -1791,16 +1827,16 @@ try:
 
         def get_period_display(self, obj: SubscriptionPayment) -> str:
             """Display billing period."""
-            return (
-                f"{obj.period_start.strftime('%Y-%m-%d')} - {obj.period_end.strftime('%Y-%m-%d')}"
-            )
+            return f"{obj.period_start.strftime('%Y-%m-%d')} - {obj.period_end.strftime('%Y-%m-%d')}"
 
         get_period_display.short_description = _("Billing Period")
 
         def get_queryset(self, request: HttpRequest) -> QuerySet:
             """Optimize queryset."""
             qs = super().get_queryset(request)
-            return qs.select_related("subscription", "subscription__user", "subscription__plan")
+            return qs.select_related(
+                "subscription", "subscription__user", "subscription__plan"
+            )
 
 except ImportError:
     # Subscription models not available (not installed or migrated yet)

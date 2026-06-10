@@ -76,7 +76,9 @@ class PaymentMethod(models.Model):
         max_length=255,
         unique=True,
         db_index=True,
-        help_text=_("Iyzico card token for recurring payments. NEVER store full card numbers."),
+        help_text=_(
+            "Iyzico card token for recurring payments. NEVER store full card numbers."
+        ),
     )
     card_user_key = models.CharField(
         max_length=255,
@@ -210,9 +212,7 @@ class PaymentMethod(models.Model):
                 user=self.user,
                 is_default=True,
                 is_active=True,
-            ).exclude(
-                pk=self.pk
-            ).update(is_default=False)
+            ).exclude(pk=self.pk).update(is_default=False)
         super().save(*args, **kwargs)
 
     def clean(self) -> None:
@@ -316,7 +316,9 @@ class PaymentMethod(models.Model):
             import calendar
 
             last_day = calendar.monthrange(year, month)[1]
-            expiry_date = timezone.datetime(year, month, last_day, 23, 59, 59, tzinfo=now.tzinfo)
+            expiry_date = timezone.datetime(
+                year, month, last_day, 23, 59, 59, tzinfo=now.tzinfo
+            )
 
             return expiry_date <= now + timedelta(days=within_days)
         except (ValueError, TypeError):
@@ -762,7 +764,10 @@ class Subscription(models.Model):
         """
         if not self.trial_end_date:
             return False
-        return timezone.now() < self.trial_end_date and self.status == SubscriptionStatus.TRIALING
+        return (
+            timezone.now() < self.trial_end_date
+            and self.status == SubscriptionStatus.TRIALING
+        )
 
     def days_until_renewal(self) -> Optional[int]:
         """
@@ -808,9 +813,7 @@ class Subscription(models.Model):
             status="success",
         ).aggregate(
             total=models.Sum("amount"),
-        )[
-            "total"
-        ] or Decimal("0.00")
+        )["total"] or Decimal("0.00")
 
     def get_successful_payment_count(self) -> int:
         """Get count of successful payments."""
@@ -827,7 +830,8 @@ class Subscription(models.Model):
             True if payment should be retried.
         """
         return (
-            self.status == SubscriptionStatus.PAST_DUE and self.failed_payment_count < max_retries
+            self.status == SubscriptionStatus.PAST_DUE
+            and self.failed_payment_count < max_retries
         )
 
 

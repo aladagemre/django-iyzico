@@ -30,10 +30,18 @@ subscription_resumed = Signal()  # providing_args=["subscription"]
 
 # Subscription payment signals
 subscription_payment_succeeded = Signal()  # providing_args=["subscription"]
-subscription_payment_failed = Signal()  # providing_args=["subscription", "error_message"]
-subscription_renewal_approaching = Signal()  # providing_args=["subscription", "days_until_renewal"]
+subscription_payment_failed = (
+    Signal()
+)  # providing_args=["subscription", "error_message"]
+subscription_renewal_approaching = (
+    Signal()
+)  # providing_args=["subscription", "days_until_renewal"]
 
 # Monitoring and alerting signals
 payment_alert = Signal()  # providing_args=["alert_type", "message", "severity", "data"]
-double_billing_prevented = Signal()  # providing_args=["subscription_id", "existing_payment_id"]
-high_failure_rate_detected = Signal()  # providing_args=["failure_rate", "threshold", "period"]
+double_billing_prevented = (
+    Signal()
+)  # providing_args=["subscription_id", "existing_payment_id"]
+high_failure_rate_detected = (
+    Signal()
+)  # providing_args=["failure_rate", "threshold", "period"]

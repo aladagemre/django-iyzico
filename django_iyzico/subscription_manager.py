@@ -98,7 +98,9 @@ class SubscriptionManager:
         """
         # Validate plan can accept subscribers
         if not plan.can_accept_subscribers():
-            raise IyzicoValidationException("Subscription plan is not available or at capacity")
+            raise IyzicoValidationException(
+                "Subscription plan is not available or at capacity"
+            )
 
         # Set start date
         if start_date is None:
@@ -155,7 +157,9 @@ class SubscriptionManager:
             if payment.is_successful():
                 subscription.status = SubscriptionStatus.ACTIVE
                 subscription.save(update_fields=["status"])
-                logger.info(f"Subscription {subscription.id} activated after initial payment")
+                logger.info(
+                    f"Subscription {subscription.id} activated after initial payment"
+                )
 
                 # Register card with Iyzico and store payment method for recurring billing
                 try:
@@ -170,7 +174,9 @@ class SubscriptionManager:
             else:
                 subscription.status = SubscriptionStatus.PAST_DUE
                 subscription.failed_payment_count = 1
-                subscription.last_payment_error = payment.error_message or "Payment failed"
+                subscription.last_payment_error = (
+                    payment.error_message or "Payment failed"
+                )
                 subscription.save(
                     update_fields=[
                         "status",
@@ -253,24 +259,39 @@ class SubscriptionManager:
                     f"User must add a payment method before recurring billing can proceed.",
                     error_code="NO_PAYMENT_METHOD",
                 )
-            logger.info(f"Using stored payment method for subscription {locked_subscription.id}")
-        else:
-            logger.info(f"Using provided payment method for subscription {locked_subscription.id}")
-
-        # Check if already billed recently AFTER acquiring lock
-        # (critical for race condition prevention)
-        # This is the second line of defense after the lock
-        recent_payment = locked_subscription.payments.filter(
-            created_at__gte=timezone.now() - timedelta(hours=1),
-            status="success",
-        ).first()
-
-        if recent_payment:
-            logger.warning(
-                f"Subscription {locked_subscription.id} already billed recently "
-                f"(payment {recent_payment.id}), skipping duplicate charge"
+            logger.info(
+                f"Using stored payment method for subscription {locked_subscription.id}"
             )
-            return recent_payment
+        else:
+            logger.info(
+                f"Using provided payment method for subscription {locked_subscription.id}"
+            )
+
+        # Idempotency guard AFTER acquiring lock (second line of defense after
+        # the row lock).
+        #
+        # Use a deterministic key tied to the billing PERIOD rather than a
+        # 1-hour time window: a slow/duplicated task that fires just over an
+        # hour after a success must still be deduped, and a charge must never
+        # happen twice for the same period. A successful payment whose
+        # period_start matches the subscription's current period means this
+        # period is already paid.
+        existing_payment = (
+            locked_subscription.payments.filter(
+                period_start=locked_subscription.current_period_start,
+                status="success",
+            )
+            .order_by("created_at")
+            .first()
+        )
+
+        if existing_payment:
+            logger.warning(
+                f"Subscription {locked_subscription.id} already billed for period "
+                f"starting {locked_subscription.current_period_start} "
+                f"(payment {existing_payment.id}), skipping duplicate charge"
+            )
+            return existing_payment
 
         # Determine attempt number
         if locked_subscription.is_past_due():
@@ -383,11 +404,15 @@ class SubscriptionManager:
 
         try:
             # Detect if using stored payment method (token-based) or full card details
-            is_token_payment = "cardToken" in payment_method and "cardUserKey" in payment_method
+            is_token_payment = (
+                "cardToken" in payment_method and "cardUserKey" in payment_method
+            )
 
             if is_token_payment:
                 # Use token-based payment API for recurring billing
-                logger.debug(f"Using token-based payment for subscription {subscription.id}")
+                logger.debug(
+                    f"Using token-based payment for subscription {subscription.id}"
+                )
                 response = self.client.create_payment_with_token(
                     order_data=order_data,
                     card_token=payment_method["cardToken"],
@@ -399,7 +424,9 @@ class SubscriptionManager:
                 )
             else:
                 # Use regular payment API with full card details
-                logger.debug(f"Using full card payment for subscription {subscription.id}")
+                logger.debug(
+                    f"Using full card payment for subscription {subscription.id}"
+                )
                 response = self.client.create_payment(
                     order_data=order_data,
                     payment_card=payment_method,
@@ -448,7 +475,9 @@ class SubscriptionManager:
             # Unexpected errors - explicitly set error_code for clarity
             error_code = None
             error_message = f"Unexpected error: {str(e)}"
-            logger.exception(f"Unexpected error processing subscription {subscription.id}")
+            logger.exception(
+                f"Unexpected error processing subscription {subscription.id}"
+            )
 
         # NOW create the database record with the actual result
         # This prevents orphaned 'pending' records
@@ -563,7 +592,9 @@ class SubscriptionManager:
             # Cancel at end of period
             subscription.cancel_at_period_end = True
             subscription.save()
-            logger.info(f"Subscription {subscription.id} marked for cancellation at period end")
+            logger.info(
+                f"Subscription {subscription.id} marked for cancellation at period end"
+            )
         else:
             # Cancel immediately
             subscription.status = SubscriptionStatus.CANCELLED
@@ -685,7 +716,9 @@ class SubscriptionManager:
         if prorate:
             # Calculate prorated charge
             days_remaining = (subscription.current_period_end - timezone.now()).days
-            total_days = (subscription.current_period_end - subscription.current_period_start).days
+            total_days = (
+                subscription.current_period_end - subscription.current_period_start
+            ).days
             proration_factor = Decimal(str(days_remaining / max(total_days, 1)))
             price_difference = new_plan.price - old_plan.price
             prorated_charge = price_difference * proration_factor
@@ -700,7 +733,8 @@ class SubscriptionManager:
         subscription.save()
 
         logger.info(
-            f"Subscription {subscription.id} upgraded from {old_plan.name} " f"to {new_plan.name}"
+            f"Subscription {subscription.id} upgraded from {old_plan.name} "
+            f"to {new_plan.name}"
         )
 
         return subscription
@@ -805,7 +839,9 @@ class SubscriptionManager:
             profile = user  # Use user model directly
 
         # Helper to get field from profile or user
-        def get_field(field_name: str, user_fallback: str = None, required: bool = False) -> str:
+        def get_field(
+            field_name: str, user_fallback: str = None, required: bool = False
+        ) -> str:
             # Try profile first, then user model
             value = getattr(profile, field_name, None)
             if not value and user_fallback:
@@ -884,7 +920,12 @@ class SubscriptionManager:
             )
 
         # Phone number (optional but recommended)
-        phone = get_field("phone") or get_field("gsm_number") or get_field("phone_number") or ""
+        phone = (
+            get_field("phone")
+            or get_field("gsm_number")
+            or get_field("phone_number")
+            or ""
+        )
 
         return {
             "id": str(user.id),
@@ -1039,7 +1080,9 @@ class SubscriptionManager:
                     f"(subscription {subscription.id})"
                 )
             else:
-                logger.info(f"Updated payment method {payment_method.id} for user {user.id}")
+                logger.info(
+                    f"Updated payment method {payment_method.id} for user {user.id}"
+                )
 
         except Exception as e:
             logger.error(

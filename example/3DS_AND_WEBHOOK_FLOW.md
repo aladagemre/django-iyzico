@@ -174,8 +174,10 @@ def on_webhook_received(sender, event_type, payment_id, conversation_id, data, r
 ```python
 # settings.py
 
-# Webhook secret for signature validation (HIGHLY RECOMMENDED)
-IYZICO_WEBHOOK_SECRET = 'your-webhook-secret-from-iyzico'
+# Webhook signature validation uses your MERCHANT secret key (the same value
+# iyzico signs the X-IYZ-SIGNATURE-V3 header with). This is taken from
+# IYZICO_SECRET_KEY automatically; only set IYZICO_WEBHOOK_SECRET to override it.
+IYZICO_WEBHOOK_SECRET = 'your-merchant-secret-key'
 
 # IP whitelist for security (OPTIONAL)
 IYZICO_WEBHOOK_ALLOWED_IPS = [
@@ -189,7 +191,7 @@ IYZICO_WEBHOOK_ALLOWED_IPS = [
 1. Log in to Iyzico merchant panel
 2. Go to **Settings** > **Webhooks**
 3. Set webhook URL: `https://yourdomain.com/payments/webhook/`
-4. Set webhook secret (copy to Django settings)
+4. Enable the webhook signature feature (so iyzico sends `X-IYZ-SIGNATURE-V3`)
 5. Enable webhook notifications
 
 #### 3. URL Configuration
@@ -209,19 +211,23 @@ urlpatterns = [
 
 django-iyzico webhook handler automatically provides:
 
-1. **Signature Validation**
-   - HMAC-SHA256 signature verification
-   - Prevents spoofed webhooks
-   - Enabled when `IYZICO_WEBHOOK_SECRET` is set
+1. **Signature Validation (`X-IYZ-SIGNATURE-V3`)**
+   - HMAC-SHA256 over the documented field concatenation, keyed by the merchant
+     secret key (the real iyzico scheme).
+   - Constant-time comparison; **fails closed** on any unverifiable request.
+   - Active whenever a secret is resolvable (defaults to `IYZICO_SECRET_KEY`).
 
-2. **IP Whitelisting**
-   - Only accepts webhooks from Iyzico IPs
-   - Supports CIDR notation
-   - Enabled when `IYZICO_WEBHOOK_ALLOWED_IPS` is set
+2. **Server-side re-confirmation**
+   - The payment is re-fetched from the iyzico API and handlers receive the
+     API-confirmed result (`verified=True`, `confirmed_response`). A valid
+     signature alone is **not** treated as proof of payment.
 
-3. **Constant-Time Comparison**
-   - Prevents timing attacks
-   - Built-in to signature verification
+3. **Idempotency / replay protection**
+   - Each event is recorded with a unique key; duplicate deliveries are no-ops.
+
+4. **IP Whitelisting**
+   - Only accepts webhooks from Iyzico IPs (CIDR supported), when
+     `IYZICO_WEBHOOK_ALLOWED_IPS` is set.
 
 ### Webhook Event Types
 
@@ -412,21 +418,39 @@ curl -X POST http://localhost:8000/payments/webhook/ \
 
 ### Test Webhook Signature
 
+iyzico signs a **concatenation of named fields** (no separator) keyed by your
+merchant secret key — not the raw body. Build the signed string in the
+documented order:
+
 ```python
 import hmac
 import hashlib
 
-payload = b'{"iyziEventType":"PAYMENT_AUTH",...}'
-secret = 'your-webhook-secret'
+# Or simply: from django_iyzico.utils import compute_iyzico_webhook_signature
+secret = 'your-merchant-secret-key'  # == IYZICO_SECRET_KEY
+event = {
+    "iyziEventType": "PAYMENT_API",
+    "paymentId": "12345",
+    "paymentConversationId": "ORDER-123",
+    "status": "SUCCESS",
+}
+
+message = (
+    secret
+    + event["iyziEventType"]
+    + event["paymentId"]
+    + event["paymentConversationId"]
+    + event["status"]
+)
 
 signature = hmac.new(
     secret.encode('utf-8'),
-    payload,
+    message.encode('utf-8'),
     hashlib.sha256
 ).hexdigest()
 
 # Include in request header
-# X-Iyzico-Signature: {signature}
+# X-IYZ-SIGNATURE-V3: {signature}
 ```
 
 ---

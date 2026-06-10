@@ -101,7 +101,9 @@ class TestProcessDueSubscriptions:
         mock_notify.delay.assert_called_once()
 
     @patch("django_iyzico.tasks._get_stored_payment_method")
-    def test_process_due_subscriptions_no_payment_method(self, mock_get_payment, user, plan):
+    def test_process_due_subscriptions_no_payment_method(
+        self, mock_get_payment, user, plan
+    ):
         """Test handling subscription with no payment method."""
         now = timezone.now()
 
@@ -183,7 +185,9 @@ class TestRetryFailedPayments:
 
     @patch("django_iyzico.tasks._get_stored_payment_method")
     @patch("django_iyzico.subscription_manager.SubscriptionManager")
-    def test_retry_failed_payments_success(self, mock_manager_class, mock_get_payment, user, plan):
+    def test_retry_failed_payments_success(
+        self, mock_manager_class, mock_get_payment, user, plan
+    ):
         """Test successful payment retry."""
         now = timezone.now()
 
@@ -451,7 +455,9 @@ class TestChargeSubscription:
 
     @patch("django_iyzico.tasks._get_stored_payment_method")
     @patch("django_iyzico.subscription_manager.SubscriptionManager")
-    def test_charge_subscription_success(self, mock_manager_class, mock_get_payment, user, plan):
+    def test_charge_subscription_success(
+        self, mock_manager_class, mock_get_payment, user, plan
+    ):
         """Test successful subscription charge."""
         now = timezone.now()
 

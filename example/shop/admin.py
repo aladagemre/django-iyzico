@@ -23,7 +23,10 @@ class ProductAdmin(admin.ModelAdmin):
     fieldsets = (
         ("Product Information", {"fields": ("name", "description", "image")}),
         ("Pricing & Stock", {"fields": ("price", "currency", "stock", "is_active")}),
-        ("Timestamps", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+        (
+            "Timestamps",
+            {"fields": ("created_at", "updated_at"), "classes": ("collapse",)},
+        ),
     )
 
     def price_display(self, obj):
@@ -103,8 +106,14 @@ class OrderAdmin(IyzicoPaymentAdminMixin, admin.ModelAdmin):
     inlines = [OrderItemInline]
 
     fieldsets = (
-        ("Order Information", {"fields": ("order_number", "user", "order_status", "notes")}),
-        ("Shipping Details", {"fields": ("shipping_address", "shipping_city", "shipping_country")}),
+        (
+            "Order Information",
+            {"fields": ("order_number", "user", "order_status", "notes")},
+        ),
+        (
+            "Shipping Details",
+            {"fields": ("shipping_address", "shipping_city", "shipping_country")},
+        ),
         (
             "Payment Information",
             {
@@ -157,7 +166,10 @@ class OrderAdmin(IyzicoPaymentAdminMixin, admin.ModelAdmin):
             "Raw API Response",
             {"fields": ("get_raw_response_display_admin",), "classes": ("collapse",)},
         ),
-        ("Timestamps", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
+        (
+            "Timestamps",
+            {"fields": ("created_at", "updated_at"), "classes": ("collapse",)},
+        ),
     )
 
     actions = [
@@ -171,9 +183,12 @@ class OrderAdmin(IyzicoPaymentAdminMixin, admin.ModelAdmin):
         if obj.has_installment():
             if obj.installment_rate == 0:
                 return format_html(
-                    '<span style="color: green;">{}x (0% Interest)</span>', obj.installment_count
+                    '<span style="color: green;">{}x (0% Interest)</span>',
+                    obj.installment_count,
                 )
-            return format_html("{}x ({}% Interest)", obj.installment_count, obj.installment_rate)
+            return format_html(
+                "{}x ({}% Interest)", obj.installment_count, obj.installment_rate
+            )
         return "-"
 
     installment_display.short_description = "Installment"
@@ -195,7 +210,14 @@ class OrderAdmin(IyzicoPaymentAdminMixin, admin.ModelAdmin):
 class OrderItemAdmin(admin.ModelAdmin):
     """Admin for OrderItem model."""
 
-    list_display = ["order", "product", "quantity", "price", "currency", "total_display"]
+    list_display = [
+        "order",
+        "product",
+        "quantity",
+        "price",
+        "currency",
+        "total_display",
+    ]
     list_filter = ["currency", "order__created_at"]
     search_fields = ["order__order_number", "product__name"]
     readonly_fields = ["total_display"]

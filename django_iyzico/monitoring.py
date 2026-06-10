@@ -78,7 +78,9 @@ class MonitoringService:
         self.metrics_backend = self.config.get("METRICS_BACKEND", None)
         self.log_payments = self.config.get("LOG_PAYMENTS", True)
         self.alert_on_double_billing = self.config.get("ALERT_ON_DOUBLE_BILLING", True)
-        self.alert_on_high_failure_rate = self.config.get("ALERT_ON_HIGH_FAILURE_RATE", True)
+        self.alert_on_high_failure_rate = self.config.get(
+            "ALERT_ON_HIGH_FAILURE_RATE", True
+        )
         self.failure_rate_threshold = self.config.get("FAILURE_RATE_THRESHOLD", 0.05)
 
     # -------------------------------------------------------------------------
@@ -330,7 +332,8 @@ class MonitoringService:
         }
 
         security_logger.warning(
-            f"Webhook rejected: reason={reason}, ip={source_ip}", extra={"security_data": log_data}
+            f"Webhook rejected: reason={reason}, ip={source_ip}",
+            extra={"security_data": log_data},
         )
 
         self._increment_metric("webhooks_rejected")
@@ -345,7 +348,9 @@ class MonitoringService:
         """Log rate limit being hit."""
         log_data = {
             "event": "rate_limit_hit",
-            "identifier": identifier[:20] + "..." if len(identifier) > 20 else identifier,
+            "identifier": identifier[:20] + "..."
+            if len(identifier) > 20
+            else identifier,
             "endpoint": endpoint,
             "limit": limit,
             "window_seconds": window_seconds,
@@ -495,19 +500,37 @@ class MonitoringService:
             Dictionary with all current metrics.
         """
         return {
-            "payment_attempts": cache.get(f"{self.METRICS_KEY_PREFIX}payment_attempts", 0),
-            "payment_successes": cache.get(f"{self.METRICS_KEY_PREFIX}payment_successes", 0),
-            "payment_failures": cache.get(f"{self.METRICS_KEY_PREFIX}payment_failures", 0),
-            "billing_attempts": cache.get(f"{self.METRICS_KEY_PREFIX}billing_attempts", 0),
+            "payment_attempts": cache.get(
+                f"{self.METRICS_KEY_PREFIX}payment_attempts", 0
+            ),
+            "payment_successes": cache.get(
+                f"{self.METRICS_KEY_PREFIX}payment_successes", 0
+            ),
+            "payment_failures": cache.get(
+                f"{self.METRICS_KEY_PREFIX}payment_failures", 0
+            ),
+            "billing_attempts": cache.get(
+                f"{self.METRICS_KEY_PREFIX}billing_attempts", 0
+            ),
             "double_billing_prevented": cache.get(
                 f"{self.METRICS_KEY_PREFIX}double_billing_prevented", 0
             ),
             "api_errors": cache.get(f"{self.METRICS_KEY_PREFIX}api_errors", 0),
-            "webhooks_rejected": cache.get(f"{self.METRICS_KEY_PREFIX}webhooks_rejected", 0),
-            "rate_limits_hit": cache.get(f"{self.METRICS_KEY_PREFIX}rate_limits_hit", 0),
-            "payment_volume_TRY": cache.get(f"{self.METRICS_KEY_PREFIX}payment_volume_TRY", "0.00"),
-            "payment_volume_USD": cache.get(f"{self.METRICS_KEY_PREFIX}payment_volume_USD", "0.00"),
-            "payment_volume_EUR": cache.get(f"{self.METRICS_KEY_PREFIX}payment_volume_EUR", "0.00"),
+            "webhooks_rejected": cache.get(
+                f"{self.METRICS_KEY_PREFIX}webhooks_rejected", 0
+            ),
+            "rate_limits_hit": cache.get(
+                f"{self.METRICS_KEY_PREFIX}rate_limits_hit", 0
+            ),
+            "payment_volume_TRY": cache.get(
+                f"{self.METRICS_KEY_PREFIX}payment_volume_TRY", "0.00"
+            ),
+            "payment_volume_USD": cache.get(
+                f"{self.METRICS_KEY_PREFIX}payment_volume_USD", "0.00"
+            ),
+            "payment_volume_EUR": cache.get(
+                f"{self.METRICS_KEY_PREFIX}payment_volume_EUR", "0.00"
+            ),
         }
 
     def reset_metrics(self) -> None:

@@ -5,14 +5,18 @@ Provides abstract base models that can be inherited by your Django models
 to add Iyzico payment functionality.
 """
 
+import logging
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from .utils import extract_card_info, mask_card_data, sanitize_log_data
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentStatus(models.TextChoices):
@@ -443,7 +447,9 @@ class AbstractIyzicoPayment(models.Model):
 
             # Double-check status after locking
             if payment.status in [PaymentStatus.REFUNDED, PaymentStatus.REFUND_PENDING]:
-                raise ValidationError(f"Payment already refunded (status: {payment.status})")
+                raise ValidationError(
+                    f"Payment already refunded (status: {payment.status})"
+                )
 
             client = IyzicoClient()
             response = client.refund_payment(
@@ -503,11 +509,30 @@ class AbstractIyzicoPayment(models.Model):
         if response_dict.get("conversationId"):
             self.conversation_id = response_dict["conversationId"]
 
-        # Update status
-        if response_dict.get("status") == "success":
+        # Update status.
+        #
+        # SECURITY: never downgrade a terminal/refund state back to SUCCESS. A
+        # late, replayed, or forged "success" response (e.g. a PAYMENT_AUTH
+        # webhook arriving after a refund) must not overwrite REFUNDED /
+        # REFUND_PENDING / CANCELLED and silently re-enable entitlements.
+        terminal_states = {
+            PaymentStatus.REFUNDED,
+            PaymentStatus.REFUND_PENDING,
+            PaymentStatus.CANCELLED,
+        }
+        response_status = response_dict.get("status")
+        if self.status in terminal_states and response_status == "success":
+            logger.warning(
+                "Refusing to overwrite terminal payment status "
+                f"{self.status} with SUCCESS from response"
+            )
+        elif response_status == "success":
             self.status = PaymentStatus.SUCCESS
-        elif response_dict.get("status") == "failure":
-            self.status = PaymentStatus.FAILED
+        elif response_status == "failure":
+            # Do not move a terminal state to FAILED either; only advance
+            # non-terminal records.
+            if self.status not in terminal_states:
+                self.status = PaymentStatus.FAILED
         else:
             # Keep existing status or set to processing
             if self.status == PaymentStatus.PENDING:
@@ -567,7 +592,9 @@ class AbstractIyzicoPayment(models.Model):
         if save:
             self.save()
 
-    def mask_and_store_card_data(self, payment_details: Dict[str, Any], save: bool = True) -> None:
+    def mask_and_store_card_data(
+        self, payment_details: Dict[str, Any], save: bool = True
+    ) -> None:
         """
         Mask and store card data (last 4 digits only).
 
@@ -675,7 +702,9 @@ class AbstractIyzicoPayment(models.Model):
             return "Single payment"
 
         if self.monthly_installment_amount:
-            return f"{self.installment}x {self.monthly_installment_amount} {self.currency}"
+            return (
+                f"{self.installment}x {self.monthly_installment_amount} {self.currency}"
+            )
 
         return f"{self.installment}x installments"
 
@@ -711,7 +740,9 @@ class AbstractIyzicoPayment(models.Model):
 
     # Multi-currency helper methods (added in v0.2.0)
 
-    def get_formatted_amount(self, show_symbol: bool = True, show_code: bool = False) -> str:
+    def get_formatted_amount(
+        self, show_symbol: bool = True, show_code: bool = False
+    ) -> str:
         """
         Get formatted amount with currency symbol/code.
 
@@ -732,7 +763,9 @@ class AbstractIyzicoPayment(models.Model):
 
         return format_amount(self.amount, self.currency, show_symbol, show_code)
 
-    def get_formatted_paid_amount(self, show_symbol: bool = True, show_code: bool = False) -> str:
+    def get_formatted_paid_amount(
+        self, show_symbol: bool = True, show_code: bool = False
+    ) -> str:
         """
         Get formatted paid amount with currency symbol/code.
 
@@ -867,3 +900,42 @@ class AbstractIyzicoPayment(models.Model):
         from .currency import get_currency_info
 
         return get_currency_info(self.currency)
+
+
+class ProcessedWebhookEvent(models.Model):
+    """
+    Idempotency ledger for processed iyzico webhook events.
+
+    Records each webhook event the library has dispatched so that replayed or
+    duplicated deliveries (iyzico retries aggressively) do not re-fire the
+    ``webhook_received`` signal and cause downstream handlers to repeat value
+    grants. The ``event_key`` carries a UNIQUE constraint so concurrent
+    deliveries of the same event cannot both be processed.
+    """
+
+    event_key = models.CharField(
+        max_length=255,
+        unique=True,
+        help_text=_("Idempotency key, e.g. '<iyziEventType>:<paymentId>'"),
+    )
+    event_type = models.CharField(max_length=100, blank=True, default="")
+    payment_id = models.CharField(max_length=100, blank=True, default="")
+    conversation_id = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "iyzico_processed_webhook_events"
+        ordering = ["-created_at"]
+        verbose_name = _("Processed Webhook Event")
+        verbose_name_plural = _("Processed Webhook Events")
+        indexes = [
+            models.Index(fields=["payment_id"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"ProcessedWebhookEvent({self.event_key})"
+
+    @staticmethod
+    def build_event_key(event_type: Optional[str], payment_id: Optional[str]) -> str:
+        """Build a stable idempotency key from event type + payment id."""
+        return f"{event_type or ''}:{payment_id or ''}"

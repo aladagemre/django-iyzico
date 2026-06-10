@@ -240,7 +240,9 @@ class TestUtilitiesIntegration:
         basket_id = generate_basket_id("ORDER")
         total_amount = Decimal("5000")
         installments = 12
-        monthly_amount = calculate_installment_amount(total_amount, installments, Decimal("2.5"))
+        monthly_amount = calculate_installment_amount(
+            total_amount, installments, Decimal("2.5")
+        )
 
         # Should work together without errors
         assert basket_id.startswith("ORDER")
@@ -257,7 +259,9 @@ class TestUtilitiesIntegration:
 
         # Calculate total paid price
         rates = {6: rate}
-        total_paid = calculate_paid_price_with_installments(base_price, installments, rates)
+        total_paid = calculate_paid_price_with_installments(
+            base_price, installments, rates
+        )
 
         # Total paid should equal monthly * installments (approximately)
         calculated_total = monthly * installments

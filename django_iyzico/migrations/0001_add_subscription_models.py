@@ -13,7 +13,6 @@ CHECKCONSTRAINT_PARAM = "condition" if django.VERSION >= (5, 1) else "check"
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
@@ -28,13 +27,18 @@ class Migration(migrations.Migration):
                 (
                     "id",
                     models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
                     ),
                 ),
                 (
                     "name",
                     models.CharField(
-                        help_text="Display name for the plan", max_length=100, unique=True
+                        help_text="Display name for the plan",
+                        max_length=100,
+                        unique=True,
                     ),
                 ),
                 (
@@ -53,7 +57,9 @@ class Migration(migrations.Migration):
                         decimal_places=2,
                         help_text="Price per billing interval",
                         max_digits=10,
-                        validators=[django.core.validators.MinValueValidator(Decimal("0.01"))],
+                        validators=[
+                            django.core.validators.MinValueValidator(Decimal("0.01"))
+                        ],
                     ),
                 ),
                 (
@@ -94,7 +100,9 @@ class Migration(migrations.Migration):
                 (
                     "features",
                     models.JSONField(
-                        blank=True, default=dict, help_text="Plan features and limits as JSON"
+                        blank=True,
+                        default=dict,
+                        help_text="Plan features and limits as JSON",
                     ),
                 ),
                 (
@@ -116,7 +124,8 @@ class Migration(migrations.Migration):
                 (
                     "sort_order",
                     models.IntegerField(
-                        default=0, help_text="Display order (lower numbers appear first)"
+                        default=0,
+                        help_text="Display order (lower numbers appear first)",
                     ),
                 ),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
@@ -136,7 +145,10 @@ class Migration(migrations.Migration):
                 (
                     "id",
                     models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
                     ),
                 ),
                 (
@@ -157,11 +169,16 @@ class Migration(migrations.Migration):
                         max_length=20,
                     ),
                 ),
-                ("start_date", models.DateTimeField(help_text="When subscription started")),
+                (
+                    "start_date",
+                    models.DateTimeField(help_text="When subscription started"),
+                ),
                 (
                     "trial_end_date",
                     models.DateTimeField(
-                        blank=True, help_text="When trial period ends (if applicable)", null=True
+                        blank=True,
+                        help_text="When trial period ends (if applicable)",
+                        null=True,
                     ),
                 ),
                 (
@@ -175,7 +192,9 @@ class Migration(migrations.Migration):
                 (
                     "cancelled_at",
                     models.DateTimeField(
-                        blank=True, help_text="When subscription was cancelled", null=True
+                        blank=True,
+                        help_text="When subscription was cancelled",
+                        null=True,
                     ),
                 ),
                 (
@@ -186,39 +205,51 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "next_billing_date",
-                    models.DateTimeField(db_index=True, help_text="Next scheduled billing date"),
+                    models.DateTimeField(
+                        db_index=True, help_text="Next scheduled billing date"
+                    ),
                 ),
                 (
                     "failed_payment_count",
                     models.PositiveIntegerField(
-                        default=0, help_text="Number of consecutive failed payment attempts"
+                        default=0,
+                        help_text="Number of consecutive failed payment attempts",
                     ),
                 ),
                 (
                     "last_payment_attempt",
                     models.DateTimeField(
-                        blank=True, help_text="When last payment was attempted", null=True
+                        blank=True,
+                        help_text="When last payment was attempted",
+                        null=True,
                     ),
                 ),
                 (
                     "last_payment_error",
                     models.TextField(
-                        blank=True, help_text="Error message from last failed payment", null=True
+                        blank=True,
+                        help_text="Error message from last failed payment",
+                        null=True,
                     ),
                 ),
                 (
                     "cancel_at_period_end",
                     models.BooleanField(
-                        default=False, help_text="Whether to cancel at end of current period"
+                        default=False,
+                        help_text="Whether to cancel at end of current period",
                     ),
                 ),
                 (
                     "cancellation_reason",
-                    models.TextField(blank=True, help_text="Reason for cancellation", null=True),
+                    models.TextField(
+                        blank=True, help_text="Reason for cancellation", null=True
+                    ),
                 ),
                 (
                     "metadata",
-                    models.JSONField(blank=True, default=dict, help_text="Additional metadata"),
+                    models.JSONField(
+                        blank=True, default=dict, help_text="Additional metadata"
+                    ),
                 ),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
@@ -255,7 +286,10 @@ class Migration(migrations.Migration):
                 (
                     "id",
                     models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
                     ),
                 ),
                 # AbstractIyzicoPayment fields
@@ -313,15 +347,29 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "currency",
-                    models.CharField(default="TRY", help_text="Payment currency", max_length=3),
+                    models.CharField(
+                        default="TRY", help_text="Payment currency", max_length=3
+                    ),
                 ),
                 ("locale", models.CharField(default="tr", max_length=5)),
-                ("card_last_four_digits", models.CharField(blank=True, max_length=4, null=True)),
+                (
+                    "card_last_four_digits",
+                    models.CharField(blank=True, max_length=4, null=True),
+                ),
                 ("card_type", models.CharField(blank=True, max_length=50, null=True)),
-                ("card_association", models.CharField(blank=True, max_length=50, null=True)),
+                (
+                    "card_association",
+                    models.CharField(blank=True, max_length=50, null=True),
+                ),
                 ("card_family", models.CharField(blank=True, max_length=50, null=True)),
-                ("card_bank_name", models.CharField(blank=True, max_length=100, null=True)),
-                ("card_bank_code", models.CharField(blank=True, max_length=10, null=True)),
+                (
+                    "card_bank_name",
+                    models.CharField(blank=True, max_length=100, null=True),
+                ),
+                (
+                    "card_bank_code",
+                    models.CharField(blank=True, max_length=10, null=True),
+                ),
                 ("installment", models.IntegerField(default=1)),
                 # Installment details (added in v0.2.0)
                 (
@@ -363,9 +411,15 @@ class Migration(migrations.Migration):
                         null=True,
                     ),
                 ),
-                ("buyer_email", models.EmailField(blank=True, max_length=254, null=True)),
+                (
+                    "buyer_email",
+                    models.EmailField(blank=True, max_length=254, null=True),
+                ),
                 ("buyer_name", models.CharField(blank=True, max_length=100, null=True)),
-                ("buyer_surname", models.CharField(blank=True, max_length=100, null=True)),
+                (
+                    "buyer_surname",
+                    models.CharField(blank=True, max_length=100, null=True),
+                ),
                 ("error_code", models.CharField(blank=True, max_length=50, null=True)),
                 ("error_message", models.TextField(blank=True, null=True)),
                 ("error_group", models.CharField(blank=True, max_length=50, null=True)),
@@ -373,12 +427,16 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 # Subscription-specific fields
-                ("period_start", models.DateTimeField(help_text="Start of billing period")),
+                (
+                    "period_start",
+                    models.DateTimeField(help_text="Start of billing period"),
+                ),
                 ("period_end", models.DateTimeField(help_text="End of billing period")),
                 (
                     "attempt_number",
                     models.PositiveIntegerField(
-                        default=1, help_text="Payment attempt number (1 = first attempt)"
+                        default=1,
+                        help_text="Payment attempt number (1 = first attempt)",
                     ),
                 ),
                 (
@@ -424,7 +482,8 @@ class Migration(migrations.Migration):
                 (
                     "user",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to=settings.AUTH_USER_MODEL,
                     ),
                 ),
             ],
@@ -449,7 +508,9 @@ class Migration(migrations.Migration):
         # Add indexes for Subscription
         migrations.AddIndex(
             model_name="subscription",
-            index=models.Index(fields=["user", "status"], name="iyzico_sub_user_st_idx"),
+            index=models.Index(
+                fields=["user", "status"], name="iyzico_sub_user_st_idx"
+            ),
         ),
         migrations.AddIndex(
             model_name="subscription",
@@ -459,12 +520,15 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="subscription",
-            index=models.Index(fields=["plan", "status"], name="iyzico_sub_plan_st_idx"),
+            index=models.Index(
+                fields=["plan", "status"], name="iyzico_sub_plan_st_idx"
+            ),
         ),
         migrations.AddIndex(
             model_name="subscription",
             index=models.Index(
-                fields=["cancel_at_period_end", "current_period_end"], name="iyzico_sub_cancel_idx"
+                fields=["cancel_at_period_end", "current_period_end"],
+                name="iyzico_sub_cancel_idx",
             ),
         ),
         # Add constraint for Subscription
@@ -482,7 +546,9 @@ class Migration(migrations.Migration):
         # Add indexes for SubscriptionPayment
         migrations.AddIndex(
             model_name="subscriptionpayment",
-            index=models.Index(fields=["subscription", "status"], name="iyzico_subp_sub_sta_idx"),
+            index=models.Index(
+                fields=["subscription", "status"], name="iyzico_subp_sub_sta_idx"
+            ),
         ),
         migrations.AddIndex(
             model_name="subscriptionpayment",

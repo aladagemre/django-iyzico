@@ -111,7 +111,9 @@ class TestSubscriptionManagerCreate:
             # Should not process initial payment during trial
             mock_payment.assert_not_called()
 
-    def test_create_subscription_without_trial(self, user, plan_without_trial, payment_method):
+    def test_create_subscription_without_trial(
+        self, user, plan_without_trial, payment_method
+    ):
         """Test creating subscription without trial (immediate billing)."""
         manager = SubscriptionManager()
 
@@ -135,7 +137,9 @@ class TestSubscriptionManagerCreate:
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
             with patch.object(manager, "_store_payment_method"):
                 with patch.object(
-                    manager, "_create_subscription_payment", return_value=mock_payment_result
+                    manager,
+                    "_create_subscription_payment",
+                    return_value=mock_payment_result,
                 ) as mock_payment:
                     subscription = manager.create_subscription(
                         user=user,
@@ -173,7 +177,9 @@ class TestSubscriptionManagerCreate:
         }
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_create_subscription_payment", return_value=mock_payment):
+            with patch.object(
+                manager, "_create_subscription_payment", return_value=mock_payment
+            ):
                 subscription = manager.create_subscription(
                     user=user,
                     plan=plan_without_trial,
@@ -184,7 +190,9 @@ class TestSubscriptionManagerCreate:
             assert subscription.failed_payment_count == 1
             assert subscription.last_payment_error == "Card declined"
 
-    def test_create_subscription_with_custom_start_date(self, user, plan, payment_method):
+    def test_create_subscription_with_custom_start_date(
+        self, user, plan, payment_method
+    ):
         """Test creating subscription with custom start date."""
         manager = SubscriptionManager()
         custom_start = timezone.now() + timedelta(days=7)
@@ -256,7 +264,9 @@ class TestSubscriptionManagerCreate:
 
         assert "not available" in str(exc_info.value)
 
-    def test_create_subscription_plan_at_capacity_raises_error(self, user, payment_method):
+    def test_create_subscription_plan_at_capacity_raises_error(
+        self, user, payment_method
+    ):
         """Test creating subscription when plan is at capacity."""
         limited_plan = SubscriptionPlan.objects.create(
             name="Limited",
@@ -330,7 +340,9 @@ class TestSubscriptionManagerBilling:
         mock_payment = Mock()
         mock_payment.is_successful.return_value = True
 
-        with patch.object(manager, "_create_subscription_payment", return_value=mock_payment):
+        with patch.object(
+            manager, "_create_subscription_payment", return_value=mock_payment
+        ):
             payment = manager.process_billing(
                 subscription=active_subscription,
                 payment_method=payment_method,
@@ -350,7 +362,9 @@ class TestSubscriptionManagerBilling:
         mock_payment.is_successful.return_value = False
         mock_payment.error_message = "Insufficient funds"
 
-        with patch.object(manager, "_create_subscription_payment", return_value=mock_payment):
+        with patch.object(
+            manager, "_create_subscription_payment", return_value=mock_payment
+        ):
             payment = manager.process_billing(
                 subscription=active_subscription,
                 payment_method=payment_method,
@@ -394,19 +408,27 @@ class TestSubscriptionManagerBilling:
             assert call_kwargs["is_retry"] is True
             assert call_kwargs["attempt_number"] == 3
 
-    def test_process_billing_prevents_duplicate(self, active_subscription, payment_method):
-        """Test prevention of duplicate billing within 1 hour."""
+    def test_process_billing_prevents_duplicate(
+        self, active_subscription, payment_method
+    ):
+        """Duplicate billing for the SAME PERIOD is prevented (idempotency key).
+
+        Dedup is keyed to the subscription's current billing period, not a
+        1-hour time window: an existing successful payment whose period_start
+        matches the subscription's current_period_start means the period is
+        already paid and must not be charged again.
+        """
         manager = SubscriptionManager()
 
-        # Create recent successful payment
-        SubscriptionPayment.objects.create(
+        # Existing successful payment for the CURRENT billing period.
+        existing = SubscriptionPayment.objects.create(
             subscription=active_subscription,
             user=active_subscription.user,
             amount=Decimal("99.99"),
             currency="TRY",
             status="success",
-            period_start=timezone.now(),
-            period_end=timezone.now() + timedelta(days=30),
+            period_start=active_subscription.current_period_start,
+            period_end=active_subscription.current_period_end,
         )
 
         with patch.object(manager, "_create_subscription_payment") as mock_create:
@@ -415,11 +437,50 @@ class TestSubscriptionManagerBilling:
                 payment_method=payment_method,
             )
 
-        # Should return existing payment, not create new one
+        # Should return the existing payment, not create a new one.
         mock_create.assert_not_called()
         assert payment.status == "success"
+        assert payment.id == existing.id
 
-    def test_process_billing_invalid_subscription_raises_error(self, user, plan, payment_method):
+    def test_process_billing_charges_new_period_despite_old_success(
+        self, active_subscription, payment_method
+    ):
+        """A success for a PRIOR period must not block billing the new period.
+
+        Regression for the old 1-hour heuristic, which could wrongly skip a
+        legitimate charge. A successful payment for a previous billing period
+        does not satisfy the current-period idempotency key.
+        """
+        manager = SubscriptionManager()
+
+        # Successful payment for a PREVIOUS period (e.g. last month).
+        SubscriptionPayment.objects.create(
+            subscription=active_subscription,
+            user=active_subscription.user,
+            amount=Decimal("99.99"),
+            currency="TRY",
+            status="success",
+            period_start=active_subscription.current_period_start - timedelta(days=30),
+            period_end=active_subscription.current_period_start,
+        )
+
+        mock_payment = Mock()
+        mock_payment.is_successful.return_value = True
+
+        with patch.object(
+            manager, "_create_subscription_payment", return_value=mock_payment
+        ) as mock_create:
+            manager.process_billing(
+                subscription=active_subscription,
+                payment_method=payment_method,
+            )
+
+        # The current period is unpaid -> a new charge must be attempted.
+        mock_create.assert_called_once()
+
+    def test_process_billing_invalid_subscription_raises_error(
+        self, user, plan, payment_method
+    ):
         """Test billing cancelled subscription raises error."""
         now = timezone.now()
         subscription = Subscription.objects.create(
@@ -473,7 +534,9 @@ class TestSubscriptionManagerCancel:
         assert subscription.cancel_at_period_end is True
         assert subscription.cancelled_at is not None
         assert subscription.cancellation_reason == "User requested"
-        assert subscription.status == SubscriptionStatus.ACTIVE  # Still active until period end
+        assert (
+            subscription.status == SubscriptionStatus.ACTIVE
+        )  # Still active until period end
         assert subscription.ended_at is None
 
     def test_cancel_immediately(self, active_subscription):
@@ -671,7 +734,9 @@ class TestSubscriptionManagerUpgrade:
 
         assert subscription.plan == premium_plan
 
-    def test_upgrade_with_lower_price_raises_error(self, user, premium_plan, basic_plan):
+    def test_upgrade_with_lower_price_raises_error(
+        self, user, premium_plan, basic_plan
+    ):
         """Test upgrading to lower-priced plan raises error."""
         now = timezone.now()
         subscription = Subscription.objects.create(
@@ -694,7 +759,9 @@ class TestSubscriptionManagerUpgrade:
 
         assert "higher-tier" in str(exc_info.value)
 
-    def test_upgrade_non_active_subscription_raises_error(self, user, basic_plan, premium_plan):
+    def test_upgrade_non_active_subscription_raises_error(
+        self, user, basic_plan, premium_plan
+    ):
         """Test upgrading non-active subscription raises error."""
         now = timezone.now()
         subscription = Subscription.objects.create(
@@ -765,7 +832,9 @@ class TestSubscriptionManagerDowngrade:
 
         assert subscription.plan != basic_plan  # Not changed yet
         assert "pending_downgrade" in subscription.metadata
-        assert subscription.metadata["pending_downgrade"]["new_plan_id"] == basic_plan.id
+        assert (
+            subscription.metadata["pending_downgrade"]["new_plan_id"] == basic_plan.id
+        )
 
     def test_downgrade_immediately(self, premium_subscription, basic_plan):
         """Test immediate downgrade."""
@@ -779,7 +848,9 @@ class TestSubscriptionManagerDowngrade:
 
         assert subscription.plan == basic_plan
 
-    def test_downgrade_with_higher_price_raises_error(self, user, basic_plan, premium_plan):
+    def test_downgrade_with_higher_price_raises_error(
+        self, user, basic_plan, premium_plan
+    ):
         """Test downgrading to higher-priced plan raises error."""
         now = timezone.now()
         subscription = Subscription.objects.create(
@@ -847,7 +918,12 @@ class TestSubscriptionManagerPaymentCreation:
 
     @patch("django_iyzico.subscription_manager.IyzicoClient")
     def test_create_subscription_payment_success(
-        self, mock_client_class, subscription, payment_method, mock_buyer_info, mock_address_info
+        self,
+        mock_client_class,
+        subscription,
+        payment_method,
+        mock_buyer_info,
+        mock_address_info,
     ):
         """Test successful payment creation."""
         # Mock successful response
@@ -864,7 +940,9 @@ class TestSubscriptionManagerPaymentCreation:
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=payment_method,
@@ -878,7 +956,12 @@ class TestSubscriptionManagerPaymentCreation:
 
     @patch("django_iyzico.subscription_manager.IyzicoClient")
     def test_create_subscription_payment_failure(
-        self, mock_client_class, subscription, payment_method, mock_buyer_info, mock_address_info
+        self,
+        mock_client_class,
+        subscription,
+        payment_method,
+        mock_buyer_info,
+        mock_address_info,
     ):
         """Test failed payment creation."""
         # Mock failed response
@@ -895,7 +978,9 @@ class TestSubscriptionManagerPaymentCreation:
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=payment_method,
@@ -906,7 +991,12 @@ class TestSubscriptionManagerPaymentCreation:
 
     @patch("django_iyzico.subscription_manager.IyzicoClient")
     def test_create_subscription_payment_api_exception(
-        self, mock_client_class, subscription, payment_method, mock_buyer_info, mock_address_info
+        self,
+        mock_client_class,
+        subscription,
+        payment_method,
+        mock_buyer_info,
+        mock_address_info,
     ):
         """Test payment creation with API exception."""
         mock_client = Mock()
@@ -916,7 +1006,9 @@ class TestSubscriptionManagerPaymentCreation:
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=payment_method,
@@ -939,8 +1031,12 @@ class TestSubscriptionManagerPaymentCreation:
         mock_response.error_message = None
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
-                with patch.object(manager.client, "create_payment", return_value=mock_response):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
+                with patch.object(
+                    manager.client, "create_payment", return_value=mock_response
+                ):
                     manager._create_subscription_payment(
                         subscription=subscription,
                         payment_method=payment_method,
@@ -1023,7 +1119,9 @@ class TestSubscriptionManagerTokenPayment:
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=token_payment_method,
@@ -1077,19 +1175,28 @@ class TestSubscriptionManagerExceptionHandling:
 
     @patch("django_iyzico.subscription_manager.IyzicoClient")
     def test_card_error_handling(
-        self, mock_client_class, subscription, payment_method, mock_buyer_info, mock_address_info
+        self,
+        mock_client_class,
+        subscription,
+        payment_method,
+        mock_buyer_info,
+        mock_address_info,
     ):
         """Test CardError exception handling."""
         from django_iyzico.exceptions import CardError
 
         mock_client = Mock()
-        mock_client.create_payment.side_effect = CardError("Card declined", error_code="5006")
+        mock_client.create_payment.side_effect = CardError(
+            "Card declined", error_code="5006"
+        )
         mock_client_class.return_value = mock_client
 
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=payment_method,
@@ -1100,19 +1207,28 @@ class TestSubscriptionManagerExceptionHandling:
 
     @patch("django_iyzico.subscription_manager.IyzicoClient")
     def test_payment_error_handling(
-        self, mock_client_class, subscription, payment_method, mock_buyer_info, mock_address_info
+        self,
+        mock_client_class,
+        subscription,
+        payment_method,
+        mock_buyer_info,
+        mock_address_info,
     ):
         """Test PaymentError exception handling."""
         from django_iyzico.exceptions import PaymentError
 
         mock_client = Mock()
-        mock_client.create_payment.side_effect = PaymentError("Payment processing failed")
+        mock_client.create_payment.side_effect = PaymentError(
+            "Payment processing failed"
+        )
         mock_client_class.return_value = mock_client
 
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=payment_method,
@@ -1123,7 +1239,12 @@ class TestSubscriptionManagerExceptionHandling:
 
     @patch("django_iyzico.subscription_manager.IyzicoClient")
     def test_unexpected_error_handling(
-        self, mock_client_class, subscription, payment_method, mock_buyer_info, mock_address_info
+        self,
+        mock_client_class,
+        subscription,
+        payment_method,
+        mock_buyer_info,
+        mock_address_info,
     ):
         """Test unexpected exception handling."""
         mock_client = Mock()
@@ -1133,7 +1254,9 @@ class TestSubscriptionManagerExceptionHandling:
         manager = SubscriptionManager()
 
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
-            with patch.object(manager, "_get_address_info", return_value=mock_address_info):
+            with patch.object(
+                manager, "_get_address_info", return_value=mock_address_info
+            ):
                 payment = manager._create_subscription_payment(
                     subscription=subscription,
                     payment_method=payment_method,
@@ -1200,8 +1323,12 @@ class TestSubscriptionManagerStoredPaymentMethod:
         mock_payment = Mock()
         mock_payment.is_successful.return_value = True
 
-        with patch.object(manager, "_get_stored_payment_method", return_value=stored_method):
-            with patch.object(manager, "_create_subscription_payment", return_value=mock_payment):
+        with patch.object(
+            manager, "_get_stored_payment_method", return_value=stored_method
+        ):
+            with patch.object(
+                manager, "_create_subscription_payment", return_value=mock_payment
+            ):
                 payment = manager.process_billing(subscription=subscription)
 
         assert payment.is_successful()
@@ -1251,9 +1378,9 @@ class TestSubscriptionManagerBuyerInfo:
         with pytest.raises(IyzicoValidationException) as exc_info:
             manager._get_buyer_info(user)
 
-        assert "email" in str(exc_info.value).lower() or "MISSING_REQUIRED_FIELD" in str(
+        assert "email" in str(
             exc_info.value
-        )
+        ).lower() or "MISSING_REQUIRED_FIELD" in str(exc_info.value)
 
     def test_get_buyer_info_invalid_identity_number(self, user):
         """Test buyer info fails with invalid identity number."""
@@ -1283,7 +1410,9 @@ class TestSubscriptionManagerBuyerInfo:
         with pytest.raises(IyzicoValidationException) as exc_info:
             manager._get_buyer_info(user)
 
-        assert "address" in str(exc_info.value).lower() or "MISSING" in str(exc_info.value)
+        assert "address" in str(exc_info.value).lower() or "MISSING" in str(
+            exc_info.value
+        )
 
     def test_get_buyer_info_missing_city(self, user):
         """Test buyer info fails with missing city."""
@@ -1368,10 +1497,14 @@ class TestSubscriptionManagerStorePaymentMethod:
         with patch.object(manager, "_get_buyer_info", return_value=mock_buyer_info):
             # _store_payment_method raises exception but shouldn't fail subscription creation
             with patch.object(
-                manager, "_store_payment_method", side_effect=Exception("Storage failed")
+                manager,
+                "_store_payment_method",
+                side_effect=Exception("Storage failed"),
             ):
                 with patch.object(
-                    manager, "_create_subscription_payment", return_value=mock_payment_result
+                    manager,
+                    "_create_subscription_payment",
+                    return_value=mock_payment_result,
                 ):
                     subscription = manager.create_subscription(
                         user=user,

@@ -27,16 +27,42 @@ django-iyzico is designed with security as a top priority, especially for handli
 
 ### Webhook Security
 
-✅ **HMAC-SHA256 Signature Validation**
-- Optional webhook signature verification
-- Constant-time comparison prevents timing attacks
-- Configurable via `IYZICO_WEBHOOK_SECRET`
+✅ **HMAC-SHA256 Signature Validation (iyzico `X-IYZ-SIGNATURE-V3`)**
+- Verifies the iyzico webhook signature using the documented scheme: an
+  HMAC-SHA256 over the concatenation of named fields
+  (`secretKey + iyziEventType + paymentId + paymentConversationId + status`,
+  or the HPP variant with `token`), keyed by the merchant secret key.
+- Constant-time comparison prevents timing attacks.
+- **Fails closed:** an unverifiable request (missing secret/signature, malformed
+  body, or signature mismatch) is rejected, never accepted.
+- The signing key is the merchant **secret key** (the same value as
+  `IYZICO_SECRET_KEY`). `IYZICO_WEBHOOK_SECRET` may be set to override it, but it
+  must equal the value iyzico signs with. The webhook signature feature must be
+  enabled on your iyzico account.
+
+✅ **Server-side re-confirmation + idempotency**
+- A signature alone is not trusted as proof of payment. On every webhook the
+  library re-fetches the payment from the iyzico API (`/payment/detail`) and
+  dispatches the `webhook_received` signal with the **API-confirmed** status
+  (`verified=True`, `confirmed_response=...`). Handlers must act on the
+  confirmed data, not the raw body.
+- Each event is recorded (`ProcessedWebhookEvent`, with a UNIQUE key) so
+  replayed/duplicate deliveries are no-ops.
 
 ✅ **IP Whitelisting**
 - Optional IP whitelist with CIDR support
 - Supports IPv4 and IPv6
-- X-Forwarded-For header support
+- X-Forwarded-For support (off by default; only enable behind a trusted proxy
+  that overwrites the header — see `IYZICO_TRUST_X_FORWARDED_FOR`)
 - Configurable via `IYZICO_WEBHOOK_ALLOWED_IPS`
+
+> ⚠️ **Behavior change (security fix):** earlier releases computed the webhook
+> signature as `HMAC-SHA256(IYZICO_WEBHOOK_SECRET, raw_request_body)`, which does
+> not match genuine iyzico signatures and could be forged by anyone who knew the
+> secret. That scheme is now removed. Webhooks signed under the old scheme are
+> rejected; integrators must rely on the corrected iyzico-compatible
+> verification above. The webhook signature header read by the library is
+> `X-IYZ-SIGNATURE-V3`.
 
 ### Application Security
 

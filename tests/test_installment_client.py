@@ -106,7 +106,9 @@ class TestBankInstallmentInfo:
         """Test creating bank installment info."""
         options = [
             InstallmentOption(1, Decimal("100"), Decimal("100"), Decimal("100")),
-            InstallmentOption(3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3.00")),
+            InstallmentOption(
+                3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3.00")
+            ),
         ]
 
         bank_info = BankInstallmentInfo(
@@ -227,7 +229,9 @@ class TestInstallmentClientAPI:
         mock_installment_class.return_value = mock_installment_instance
 
         client = InstallmentClient()
-        result = client.get_installment_info("554960", Decimal("100.00"), use_cache=False)
+        result = client.get_installment_info(
+            "554960", Decimal("100.00"), use_cache=False
+        )
 
         assert len(result) == 1
         assert result[0].bank_name == "Akbank"
@@ -248,7 +252,9 @@ class TestInstallmentClientAPI:
 
     @patch("iyzipay.InstallmentInfo")
     @patch("django_iyzico.utils.parse_iyzico_response")
-    def test_get_installment_info_invalid_response(self, mock_parse, mock_installment_class):
+    def test_get_installment_info_invalid_response(
+        self, mock_parse, mock_installment_class
+    ):
         """Test handling invalid API response."""
         mock_parse.return_value = {
             "status": "failure",
@@ -265,7 +271,9 @@ class TestInstallmentClientAPI:
 
     @patch("iyzipay.InstallmentInfo")
     @patch("django_iyzico.utils.parse_iyzico_response")
-    def test_get_installment_info_with_caching(self, mock_parse, mock_installment_class):
+    def test_get_installment_info_with_caching(
+        self, mock_parse, mock_installment_class
+    ):
         """Test that installment info is cached."""
         mock_parse.return_value = {
             "status": "success",
@@ -353,18 +361,32 @@ class TestInstallmentClientBestOptions:
                     bank_code=62,
                     installment_options=[
                         InstallmentOption(
-                            1, Decimal("100"), Decimal("100"), Decimal("100"), Decimal("0")
+                            1,
+                            Decimal("100"),
+                            Decimal("100"),
+                            Decimal("100"),
+                            Decimal("0"),
                         ),
                         InstallmentOption(
-                            3, Decimal("100"), Decimal("100"), Decimal("33.33"), Decimal("0")
+                            3,
+                            Decimal("100"),
+                            Decimal("100"),
+                            Decimal("33.33"),
+                            Decimal("0"),
                         ),
                         InstallmentOption(
-                            6, Decimal("100"), Decimal("105"), Decimal("17.50"), Decimal("5")
+                            6,
+                            Decimal("100"),
+                            Decimal("105"),
+                            Decimal("17.50"),
+                            Decimal("5"),
                         ),
                     ],
                 )
             ]
-            result = client.get_best_installment_options("554960", Decimal("100.00"), max_options=2)
+            result = client.get_best_installment_options(
+                "554960", Decimal("100.00"), max_options=2
+            )
 
         # Should prioritize zero-interest options (sorted by installment number)
         assert len(result) == 2
@@ -382,13 +404,19 @@ class TestInstallmentClientBestOptions:
                     bank_code=62,
                     installment_options=[
                         InstallmentOption(
-                            i, Decimal("100"), Decimal("100"), Decimal(str(100 / i)), Decimal("0")
+                            i,
+                            Decimal("100"),
+                            Decimal("100"),
+                            Decimal(str(100 / i)),
+                            Decimal("0"),
                         )
                         for i in range(1, 13)
                     ],
                 ),
             ]
-            result = client.get_best_installment_options("554960", Decimal("100.00"), max_options=5)
+            result = client.get_best_installment_options(
+                "554960", Decimal("100.00"), max_options=5
+            )
 
         assert len(result) == 5
 
@@ -407,7 +435,11 @@ class TestInstallmentClientValidation2:
                     bank_code=62,
                     installment_options=[
                         InstallmentOption(
-                            3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3")
+                            3,
+                            Decimal("100"),
+                            Decimal("103"),
+                            Decimal("34.33"),
+                            Decimal("3"),
                         ),
                     ],
                 ),
@@ -428,7 +460,11 @@ class TestInstallmentClientValidation2:
                     bank_code=62,
                     installment_options=[
                         InstallmentOption(
-                            3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3")
+                            3,
+                            Decimal("100"),
+                            Decimal("103"),
+                            Decimal("34.33"),
+                            Decimal("3"),
                         ),
                     ],
                 ),
@@ -569,7 +605,9 @@ class TestInstallmentClientEdgeCases:
 
     @patch("iyzipay.InstallmentInfo")
     @patch("django_iyzico.utils.parse_iyzico_response")
-    def test_no_installment_details_in_response(self, mock_parse, mock_installment_class):
+    def test_no_installment_details_in_response(
+        self, mock_parse, mock_installment_class
+    ):
         """Test response without installment details."""
         mock_parse.return_value = {
             "status": "success",
@@ -582,7 +620,9 @@ class TestInstallmentClientEdgeCases:
         client = InstallmentClient()
 
         # With no installmentDetails, should return empty list
-        result = client.get_installment_info("554960", Decimal("100.00"), use_cache=False)
+        result = client.get_installment_info(
+            "554960", Decimal("100.00"), use_cache=False
+        )
         assert result == []
 
     @patch("iyzipay.InstallmentInfo")
@@ -605,5 +645,7 @@ class TestInstallmentClientEdgeCases:
         client = InstallmentClient()
 
         # Should handle gracefully
-        result = client.get_installment_info("554960", Decimal("100.00"), use_cache=False)
+        result = client.get_installment_info(
+            "554960", Decimal("100.00"), use_cache=False
+        )
         assert isinstance(result, list)

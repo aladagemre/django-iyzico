@@ -288,7 +288,9 @@ class InstallmentClient:
         if not self.rate_limiting_enabled:
             return True
 
-        if settings.DEBUG and not getattr(settings, "IYZICO_RATE_LIMIT_IN_DEBUG", False):
+        if settings.DEBUG and not getattr(
+            settings, "IYZICO_RATE_LIMIT_IN_DEBUG", False
+        ):
             return True
 
         cache_key = f"iyzico_installment_ratelimit_{identifier}"
@@ -327,7 +329,9 @@ class InstallmentClient:
         if not self.rate_limiting_enabled:
             return
 
-        if settings.DEBUG and not getattr(settings, "IYZICO_RATE_LIMIT_IN_DEBUG", False):
+        if settings.DEBUG and not getattr(
+            settings, "IYZICO_RATE_LIMIT_IN_DEBUG", False
+        ):
             return
 
         cache_key = f"iyzico_installment_ratelimit_{identifier}"
@@ -402,7 +406,9 @@ class InstallmentClient:
                 "locale": self.client.settings.locale,
             }
 
-            logger.info(f"Fetching installment info for BIN {bin_number}, " f"amount {amount}")
+            logger.info(
+                f"Fetching installment info for BIN {bin_number}, amount {amount}"
+            )
 
             # Use official iyzipay SDK
             installment_info_request = iyzipay.InstallmentInfo()
@@ -416,7 +422,9 @@ class InstallmentClient:
             # Check for errors
             if response.get("status") != "success":
                 error_msg = response.get("errorMessage", "Unknown error")
-                raise IyzicoAPIException(f"Failed to retrieve installment info: {error_msg}")
+                raise IyzicoAPIException(
+                    f"Failed to retrieve installment info: {error_msg}"
+                )
 
             installment_info = self._parse_installment_response(response, amount)
 
@@ -588,7 +596,9 @@ class InstallmentClient:
                     all_options[number] = option
 
         # Sort by installment number
-        sorted_options = sorted(all_options.values(), key=lambda x: x.installment_number)
+        sorted_options = sorted(
+            all_options.values(), key=lambda x: x.installment_number
+        )
 
         return sorted_options[:max_options]
 
@@ -649,7 +659,9 @@ class InstallmentClient:
             registered_keys = set(registered_keys)
         registered_keys.add(cache_key)
         # Store with no expiry (or very long expiry)
-        cache.set(self.CACHE_KEYS_REGISTRY, registered_keys, timeout=86400 * 7)  # 7 days
+        cache.set(
+            self.CACHE_KEYS_REGISTRY, registered_keys, timeout=86400 * 7
+        )  # 7 days
 
     def _unregister_cache_key(self, cache_key: str) -> None:
         """
@@ -761,5 +773,6 @@ def get_installment_display(
         return f"{installment_number}x {monthly_price} TL (0% Interest)"
     else:
         return (
-            f"{installment_number}x {monthly_price} TL " f"(Total: {total_price} TL +{fee} TL fee)"
+            f"{installment_number}x {monthly_price} TL "
+            f"(Total: {total_price} TL +{fee} TL fee)"
         )

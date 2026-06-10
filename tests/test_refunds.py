@@ -140,7 +140,9 @@ class TestClientRefund:
         assert call_args["price"] == "50.00"
 
     @patch("django_iyzico.client.iyzipay.Refund")
-    def test_refund_payment_with_reason(self, mock_refund_class, sample_refund_response):
+    def test_refund_payment_with_reason(
+        self, mock_refund_class, sample_refund_response
+    ):
         """Test refund with reason."""
         # Setup mock
         mock_refund = Mock()
@@ -254,7 +256,9 @@ class TestModelRefund:
         )
 
         # Process partial refund
-        response = payment.process_refund(ip_address="85.34.78.112", amount=Decimal("50.00"))
+        response = payment.process_refund(
+            ip_address="85.34.78.112", amount=Decimal("50.00")
+        )
 
         assert response.is_successful() is True
         assert response.price == Decimal("50.00")
@@ -264,7 +268,9 @@ class TestModelRefund:
         assert payment.status == PaymentStatus.REFUND_PENDING
 
     @patch("django_iyzico.client.iyzipay.Refund")
-    def test_process_refund_with_reason(self, mock_refund_class, sample_refund_response):
+    def test_process_refund_with_reason(
+        self, mock_refund_class, sample_refund_response
+    ):
         """Test processing refund with reason."""
         # Setup mock
         mock_refund = Mock()
@@ -323,7 +329,9 @@ class TestModelRefund:
         assert "Payment ID is missing" in str(exc_info.value)
 
     @patch("django_iyzico.client.iyzipay.Refund")
-    def test_process_refund_signal_sent(self, mock_refund_class, sample_refund_response):
+    def test_process_refund_signal_sent(
+        self, mock_refund_class, sample_refund_response
+    ):
         """Test that refund signal is sent."""
         from django_iyzico.signals import payment_refunded
 

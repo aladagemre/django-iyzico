@@ -310,7 +310,9 @@ class IyzicoClient:
         """
         if self._options is None:
             self._options = self.settings.get_options()
-            logger.debug(f"Loaded Iyzico options (base_url={self._options['base_url']})")
+            logger.debug(
+                f"Loaded Iyzico options (base_url={self._options['base_url']})"
+            )
         return self._options
 
     def create_payment(
@@ -520,7 +522,9 @@ class IyzicoClient:
 
             # Log response
             if response.is_successful():
-                logger.info(f"3DS initialized - conversation_id={response.conversation_id}")
+                logger.info(
+                    f"3DS initialized - conversation_id={response.conversation_id}"
+                )
             else:
                 logger.warning(
                     f"3DS initialization failed - error_code={response.error_code}, "
@@ -542,6 +546,60 @@ class IyzicoClient:
             raise ThreeDSecureError(
                 f"3D Secure initialization failed: {str(e)}",
                 error_code="THREEDS_INIT_ERROR",
+            ) from e
+
+    def retrieve_payment(
+        self,
+        payment_id: Optional[str] = None,
+        conversation_id: Optional[str] = None,
+    ) -> PaymentResponse:
+        """
+        Retrieve the authoritative status of a payment from iyzico.
+
+        This calls iyzico's ``/payment/detail`` endpoint and is the canonical
+        way to confirm a payment server-side. It is used by the webhook handler
+        to re-confirm events instead of trusting the (forgeable) webhook body.
+
+        Args:
+            payment_id: Iyzico payment ID (``paymentId``). Preferred.
+            conversation_id: Conversation ID, used when ``payment_id`` is absent.
+
+        Returns:
+            PaymentResponse with the API-confirmed payment details.
+
+        Raises:
+            ValidationError: If neither identifier is provided.
+            PaymentError: If the API call fails at the transport level.
+        """
+        if not payment_id and not conversation_id:
+            raise ValidationError(
+                "payment_id or conversation_id is required to retrieve a payment",
+                error_code="MISSING_PAYMENT_IDENTIFIER",
+            )
+
+        request_data: Dict[str, Any] = {
+            "locale": self.settings.locale,
+        }
+        if payment_id:
+            request_data["paymentId"] = str(payment_id)
+        if conversation_id:
+            request_data["paymentConversationId"] = str(conversation_id)
+            request_data["conversationId"] = str(conversation_id)
+
+        logger.info(
+            "Retrieving payment from iyzico - "
+            f"payment_id={payment_id}, conversation_id={conversation_id}"
+        )
+
+        try:
+            payment = iyzipay.Payment()
+            raw_response = payment.retrieve(request_data, self.get_options())
+            return PaymentResponse(raw_response)
+        except Exception as e:
+            logger.error(f"Payment retrieval failed: {str(e)}", exc_info=True)
+            raise PaymentError(
+                f"Failed to retrieve payment from iyzico: {str(e)}",
+                error_code="PAYMENT_RETRIEVE_ERROR",
             ) from e
 
     def complete_3ds_payment(self, token: str) -> PaymentResponse:
@@ -891,7 +949,9 @@ class IyzicoClient:
         # Add amount for partial refund
         if amount is not None:
             request_data["price"] = format_price(amount)
-            logger.info(f"Initiating partial refund - payment_id={payment_id}, " f"amount={amount}")
+            logger.info(
+                f"Initiating partial refund - payment_id={payment_id}, amount={amount}"
+            )
         else:
             logger.info(f"Initiating full refund - payment_id={payment_id}")
 
@@ -1017,7 +1077,9 @@ class IyzicoClient:
 
             if status != "success":
                 error_code = response_dict.get("errorCode")
-                error_message = response_dict.get("errorMessage", "Card registration failed")
+                error_message = response_dict.get(
+                    "errorMessage", "Card registration failed"
+                )
 
                 logger.warning(
                     f"Card registration failed - error_code={error_code}, "
@@ -1130,7 +1192,9 @@ class IyzicoClient:
 
             if status != "success":
                 error_code = response_dict.get("errorCode")
-                error_message = response_dict.get("errorMessage", "Card deletion failed")
+                error_message = response_dict.get(
+                    "errorMessage", "Card deletion failed"
+                )
 
                 logger.warning(
                     f"Card deletion failed - error_code={error_code}, "

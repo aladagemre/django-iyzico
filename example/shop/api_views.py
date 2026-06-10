@@ -98,7 +98,8 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         # Check if order can be refunded
         if not order.can_be_refunded():
             return Response(
-                {"error": "This order cannot be refunded"}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "This order cannot be refunded"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         # Validate request data
@@ -120,17 +121,22 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
                     {
                         "status": "success",
                         "message": "Refund processed successfully",
-                        "refund_amount": str(refund_amount) if refund_amount else str(order.amount),
+                        "refund_amount": str(refund_amount)
+                        if refund_amount
+                        else str(order.amount),
                         "order": OrderSerializer(order).data,
                     }
                 )
             else:
                 return Response(
-                    {"error": response.error_message}, status=status.HTTP_400_BAD_REQUEST
+                    {"error": response.error_message},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
         except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response(
+                {"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 
 # ============================================================================
@@ -178,7 +184,9 @@ def create_payment(request):
 
     # Check stock
     if product.stock < data["quantity"]:
-        return Response({"error": "Insufficient stock"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"error": "Insufficient stock"}, status=status.HTTP_400_BAD_REQUEST
+        )
 
     # Calculate total
     total = product.price * data["quantity"]
@@ -276,7 +284,11 @@ def create_payment(request):
             order.save()
 
             return Response(
-                {"status": "error", "message": response.error_message, "order_id": order.id},
+                {
+                    "status": "error",
+                    "message": response.error_message,
+                    "order_id": order.id,
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -312,7 +324,9 @@ def get_installment_options(request):
     try:
         price = Decimal(price_str)
     except (ValueError, TypeError):
-        return Response({"error": "Invalid price format"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"error": "Invalid price format"}, status=status.HTTP_400_BAD_REQUEST
+        )
 
     try:
         client = InstallmentClient()

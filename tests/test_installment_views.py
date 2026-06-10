@@ -39,7 +39,9 @@ class TestInstallmentOptionsView(TestCase):
         # Mock data
         mock_options = [
             InstallmentOption(1, Decimal("100"), Decimal("100"), Decimal("100")),
-            InstallmentOption(3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3.00")),
+            InstallmentOption(
+                3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3.00")
+            ),
         ]
         mock_bank_info = BankInstallmentInfo("Akbank", 62, mock_options)
 
@@ -119,7 +121,9 @@ class TestInstallmentOptionsView(TestCase):
     def test_get_installment_options_validation_error(self, mock_client_class):
         """Test handling validation error from client."""
         mock_client = MagicMock()
-        mock_client.get_installment_info.side_effect = IyzicoValidationException("Invalid BIN")
+        mock_client.get_installment_info.side_effect = IyzicoValidationException(
+            "Invalid BIN"
+        )
         mock_client_class.return_value = mock_client
 
         request = self.factory.get(
@@ -227,7 +231,9 @@ class TestBestInstallmentOptionsView(TestCase):
         """Test successfully getting best options."""
         mock_options = [
             InstallmentOption(3, Decimal("100"), Decimal("100"), Decimal("33.33")),
-            InstallmentOption(6, Decimal("100"), Decimal("105"), Decimal("17.50"), Decimal("5.00")),
+            InstallmentOption(
+                6, Decimal("100"), Decimal("105"), Decimal("17.50"), Decimal("5.00")
+            ),
         ]
 
         mock_client = MagicMock()
@@ -298,7 +304,9 @@ class TestBestInstallmentOptionsView(TestCase):
     def test_get_best_options_api_error(self, mock_client_class):
         """Test handling API error."""
         mock_client = MagicMock()
-        mock_client.get_best_installment_options.side_effect = IyzicoAPIException("API error")
+        mock_client.get_best_installment_options.side_effect = IyzicoAPIException(
+            "API error"
+        )
         mock_client_class.return_value = mock_client
 
         request = self.factory.get(
@@ -592,7 +600,9 @@ try:
         @patch("django_iyzico.installment_views.InstallmentClient")
         def test_validate_action(self, mock_client_class):
             """Test validate action."""
-            mock_option = InstallmentOption(3, Decimal("100"), Decimal("103"), Decimal("34.33"))
+            mock_option = InstallmentOption(
+                3, Decimal("100"), Decimal("103"), Decimal("34.33")
+            )
 
             mock_client = MagicMock()
             mock_client.validate_installment_option.return_value = mock_option
@@ -709,7 +719,9 @@ class TestInstallmentViewsIntegration(TestCase):
         # Mock responses
         mock_options = [
             InstallmentOption(1, Decimal("100"), Decimal("100"), Decimal("100")),
-            InstallmentOption(3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3.00")),
+            InstallmentOption(
+                3, Decimal("100"), Decimal("103"), Decimal("34.33"), Decimal("3.00")
+            ),
         ]
         mock_bank_info = BankInstallmentInfo("Akbank", 62, mock_options)
 

@@ -71,7 +71,9 @@ class IyzicoPaymentUser(HttpUser):
         Weight: 10 (most common operation)
         """
         conversation_id = f"LOAD-{uuid.uuid4()}"
-        amount = Decimal(random.choice(["10.00", "50.00", "100.00", "250.00", "500.00"]))
+        amount = Decimal(
+            random.choice(["10.00", "50.00", "100.00", "250.00", "500.00"])
+        )
 
         payment_data = {
             "conversationId": conversation_id,
@@ -389,7 +391,9 @@ def on_test_stop(environment, **kwargs):
     # Check if performance goals are met
     avg_response = environment.stats.total.avg_response_time
     failure_rate = (
-        environment.stats.total.num_failures / environment.stats.total.num_requests * 100
+        environment.stats.total.num_failures
+        / environment.stats.total.num_requests
+        * 100
         if environment.stats.total.num_requests > 0
         else 0
     )
@@ -400,7 +404,8 @@ def on_test_stop(environment, **kwargs):
         f"{'✅' if avg_response < 2000 else '❌'}"
     )
     print(
-        f"Failure Rate: {failure_rate:.2f}% (Goal: < 1%) " f"{'✅' if failure_rate < 1 else '❌'}"
+        f"Failure Rate: {failure_rate:.2f}% (Goal: < 1%) "
+        f"{'✅' if failure_rate < 1 else '❌'}"
     )
 
 

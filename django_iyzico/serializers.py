@@ -176,7 +176,9 @@ if HAS_DRF:
         def validate_amount(self, value):
             """Validate refund amount."""
             if value is not None and value <= 0:
-                raise serializers.ValidationError("Refund amount must be greater than zero")
+                raise serializers.ValidationError(
+                    "Refund amount must be greater than zero"
+                )
             return value
 
     class PaymentFilterSerializer(serializers.Serializer):
@@ -240,7 +242,9 @@ if HAS_DRF:
             max_amount = data.get("max_amount")
 
             if min_amount and max_amount and min_amount > max_amount:
-                raise serializers.ValidationError("min_amount cannot be greater than max_amount")
+                raise serializers.ValidationError(
+                    "min_amount cannot be greater than max_amount"
+                )
 
             # Validate date range
             created_after = data.get("created_after")
