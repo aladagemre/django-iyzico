@@ -120,7 +120,9 @@ def retry_failed_payments() -> Dict[str, int]:
 
     manager = SubscriptionManager()
     max_retries = getattr(settings, "IYZICO_SUBSCRIPTION_RETRY_ATTEMPTS", 3)
-    retry_delay_hours = getattr(settings, "IYZICO_SUBSCRIPTION_RETRY_DELAY", 86400) / 3600
+    retry_delay_hours = (
+        getattr(settings, "IYZICO_SUBSCRIPTION_RETRY_DELAY", 86400) / 3600
+    )
 
     # Get subscriptions that need retry
     retry_cutoff = timezone.now() - timedelta(hours=retry_delay_hours)
@@ -135,7 +137,9 @@ def retry_failed_payments() -> Dict[str, int]:
     successful = 0
     failed = 0
 
-    logger.info(f"Retrying {subscriptions_to_retry.count()} failed subscription payments")
+    logger.info(
+        f"Retrying {subscriptions_to_retry.count()} failed subscription payments"
+    )
 
     for subscription in subscriptions_to_retry:
         try:
@@ -307,7 +311,8 @@ def check_trial_expiration() -> Dict[str, int]:
                     expired_count += 1
                 else:
                     logger.warning(
-                        f"Trial ended for subscription {subscription.id}, " f"first payment failed"
+                        f"Trial ended for subscription {subscription.id}, "
+                        f"first payment failed"
                     )
             else:
                 # No payment method - mark as expired
@@ -316,12 +321,14 @@ def check_trial_expiration() -> Dict[str, int]:
                 subscription.save()
 
                 logger.warning(
-                    f"Trial ended for subscription {subscription.id}, " f"no payment method found"
+                    f"Trial ended for subscription {subscription.id}, "
+                    f"no payment method found"
                 )
 
         except Exception as e:
             logger.exception(
-                f"Error processing trial expiration for subscription " f"{subscription.id}: {e}"
+                f"Error processing trial expiration for subscription "
+                f"{subscription.id}: {e}"
             )
 
     # Find trials expiring soon (7 days)
@@ -372,7 +379,9 @@ def charge_subscription(
     from .subscription_models import Subscription
 
     try:
-        subscription = Subscription.objects.select_related("plan", "user").get(id=subscription_id)
+        subscription = Subscription.objects.select_related("plan", "user").get(
+            id=subscription_id
+        )
     except Subscription.DoesNotExist:
         logger.error(f"Subscription {subscription_id} not found")
         return False
@@ -385,7 +394,9 @@ def charge_subscription(
             payment_method = _get_stored_payment_method(subscription)
 
         if not payment_method:
-            logger.error(f"No payment method available for subscription {subscription_id}")
+            logger.error(
+                f"No payment method available for subscription {subscription_id}"
+            )
             return False
 
         # Process payment
@@ -429,7 +440,9 @@ def send_payment_notification(
     from .subscription_models import Subscription
 
     try:
-        subscription = Subscription.objects.select_related("plan", "user").get(id=subscription_id)
+        subscription = Subscription.objects.select_related("plan", "user").get(
+            id=subscription_id
+        )
     except Subscription.DoesNotExist:
         logger.error(f"Subscription {subscription_id} not found for notification")
         return False
@@ -445,7 +458,7 @@ def send_payment_notification(
                 f"Hi {user.first_name},\n\n"
                 f"Your subscription payment of {plan.price} {plan.currency} "
                 f"has been processed successfully.\n\n"
-                f'Next billing date: {subscription.next_billing_date.strftime("%Y-%m-%d")}\n\n'
+                f"Next billing date: {subscription.next_billing_date.strftime('%Y-%m-%d')}\n\n"
                 f"Thank you for your continued support!"
             ),
         },
@@ -484,7 +497,7 @@ def send_payment_notification(
                 f"Hi {user.first_name},\n\n"
                 f"Your trial period for {plan.name} will end in 7 days.\n\n"
                 f"Your first payment of {plan.price} {plan.currency} will be "
-                f'charged on {subscription.trial_end_date.strftime("%Y-%m-%d")}.\n\n'
+                f"charged on {subscription.trial_end_date.strftime('%Y-%m-%d')}.\n\n"
                 f"If you wish to cancel, please do so before the trial ends."
             ),
         },
@@ -507,14 +520,16 @@ def send_payment_notification(
         )
 
         logger.info(
-            f"Sent {event_type} notification to {user.email} for " f"subscription {subscription_id}"
+            f"Sent {event_type} notification to {user.email} for "
+            f"subscription {subscription_id}"
         )
 
         return True
 
     except Exception as e:
         logger.exception(
-            f"Error sending {event_type} notification for " f"subscription {subscription_id}: {e}"
+            f"Error sending {event_type} notification for "
+            f"subscription {subscription_id}: {e}"
         )
         return False
 
@@ -574,8 +589,12 @@ def check_expiring_payment_methods() -> Dict[str, int]:
             if active_subscriptions > 0:
                 # Send notification about expired card
                 try:
-                    user_name = payment_method.user.first_name or payment_method.user.username
-                    expiry = f"{payment_method.expiry_month}/" f"{payment_method.expiry_year}"
+                    user_name = (
+                        payment_method.user.first_name or payment_method.user.username
+                    )
+                    expiry = (
+                        f"{payment_method.expiry_month}/{payment_method.expiry_year}"
+                    )
                     send_mail(
                         subject="Payment Method Expired - Action Required",
                         message=(
@@ -591,7 +610,9 @@ def check_expiring_payment_methods() -> Dict[str, int]:
                             f"to avoid service interruption.\n\n"
                             f"Thank you!"
                         ),
-                        from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@example.com"),
+                        from_email=getattr(
+                            settings, "DEFAULT_FROM_EMAIL", "noreply@example.com"
+                        ),
                         recipient_list=[payment_method.user.email],
                         fail_silently=False,
                     )
@@ -617,7 +638,10 @@ def check_expiring_payment_methods() -> Dict[str, int]:
 
     for payment_method in expiring_methods:
         # Check if expires soon but not yet expired
-        if payment_method.expires_soon(within_days=30) and not payment_method.is_expired():
+        if (
+            payment_method.expires_soon(within_days=30)
+            and not payment_method.is_expired()
+        ):
             expiring_count += 1
 
             # Check if user has active subscriptions
@@ -640,12 +664,18 @@ def check_expiring_payment_methods() -> Dict[str, int]:
 
                     # Only send notification if expiring within 30 days
                     if 0 < days_until_expiry <= 30:
-                        user_name = payment_method.user.first_name or payment_method.user.username
+                        user_name = (
+                            payment_method.user.first_name
+                            or payment_method.user.username
+                        )
                         card_info = (
                             f"{payment_method.get_card_brand_display()} "
                             f"ending in {payment_method.card_last_four}"
                         )
-                        expiry = f"{payment_method.expiry_month}/" f"{payment_method.expiry_year}"
+                        expiry = (
+                            f"{payment_method.expiry_month}/"
+                            f"{payment_method.expiry_year}"
+                        )
                         send_mail(
                             subject="Payment Method Expiring Soon",
                             message=(
@@ -766,5 +796,7 @@ def _get_stored_payment_method(subscription) -> Optional[Dict]:
         return payment_data
 
     except Exception as e:
-        logger.exception(f"Error retrieving payment method for subscription {subscription.id}: {e}")
+        logger.exception(
+            f"Error retrieving payment method for subscription {subscription.id}: {e}"
+        )
         return None

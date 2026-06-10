@@ -447,7 +447,9 @@ class AbstractIyzicoPayment(models.Model):
 
             # Double-check status after locking
             if payment.status in [PaymentStatus.REFUNDED, PaymentStatus.REFUND_PENDING]:
-                raise ValidationError(f"Payment already refunded (status: {payment.status})")
+                raise ValidationError(
+                    f"Payment already refunded (status: {payment.status})"
+                )
 
             client = IyzicoClient()
             response = client.refund_payment(
@@ -590,7 +592,9 @@ class AbstractIyzicoPayment(models.Model):
         if save:
             self.save()
 
-    def mask_and_store_card_data(self, payment_details: Dict[str, Any], save: bool = True) -> None:
+    def mask_and_store_card_data(
+        self, payment_details: Dict[str, Any], save: bool = True
+    ) -> None:
         """
         Mask and store card data (last 4 digits only).
 
@@ -698,7 +702,9 @@ class AbstractIyzicoPayment(models.Model):
             return "Single payment"
 
         if self.monthly_installment_amount:
-            return f"{self.installment}x {self.monthly_installment_amount} {self.currency}"
+            return (
+                f"{self.installment}x {self.monthly_installment_amount} {self.currency}"
+            )
 
         return f"{self.installment}x installments"
 
@@ -734,7 +740,9 @@ class AbstractIyzicoPayment(models.Model):
 
     # Multi-currency helper methods (added in v0.2.0)
 
-    def get_formatted_amount(self, show_symbol: bool = True, show_code: bool = False) -> str:
+    def get_formatted_amount(
+        self, show_symbol: bool = True, show_code: bool = False
+    ) -> str:
         """
         Get formatted amount with currency symbol/code.
 
@@ -755,7 +763,9 @@ class AbstractIyzicoPayment(models.Model):
 
         return format_amount(self.amount, self.currency, show_symbol, show_code)
 
-    def get_formatted_paid_amount(self, show_symbol: bool = True, show_code: bool = False) -> str:
+    def get_formatted_paid_amount(
+        self, show_symbol: bool = True, show_code: bool = False
+    ) -> str:
         """
         Get formatted paid amount with currency symbol/code.
 

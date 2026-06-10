@@ -93,7 +93,9 @@ def checkout_view(request):
             elif installment_count > 12:  # Max 12 installments
                 installment_count = 12
         except (ValueError, TypeError):
-            logger.warning(f"Invalid installment value: {request.POST.get('installment')}")
+            logger.warning(
+                f"Invalid installment value: {request.POST.get('installment')}"
+            )
             installment_count = 1
 
         # Get product
@@ -155,7 +157,13 @@ def checkout_view(request):
         }
 
         # Validate required card fields before API call
-        required_card_fields = ["card_holder", "card_number", "expire_month", "expire_year", "cvc"]
+        required_card_fields = [
+            "card_holder",
+            "card_number",
+            "expire_month",
+            "expire_year",
+            "cvc",
+        ]
         missing_fields = [f for f in required_card_fields if not request.POST.get(f)]
         if missing_fields:
             logger.warning(f"Missing card fields in checkout: {missing_fields}")
@@ -163,7 +171,9 @@ def checkout_view(request):
             return redirect("checkout")
 
         # Basic card number validation (length check only - actual validation done by Iyzico)
-        card_number = request.POST.get("card_number", "").replace(" ", "").replace("-", "")
+        card_number = (
+            request.POST.get("card_number", "").replace(" ", "").replace("-", "")
+        )
         if not card_number.isdigit() or len(card_number) < 13 or len(card_number) > 19:
             messages.error(request, "Invalid card number format.")
             return redirect("checkout")
@@ -173,7 +183,9 @@ def checkout_view(request):
         # This is required for Turkish regulations.
         identity_number = request.POST.get("identity_number")
         if not identity_number:
-            messages.error(request, "Identity number is required for Turkish regulations.")
+            messages.error(
+                request, "Identity number is required for Turkish regulations."
+            )
             return redirect("checkout")
 
         buyer = {
@@ -377,7 +389,9 @@ def subscribe_view(request, plan_id):
         # This is required for Turkish regulations.
         identity_number = request.POST.get("identity_number")
         if not identity_number:
-            messages.error(request, "Identity number is required for Turkish regulations.")
+            messages.error(
+                request, "Identity number is required for Turkish regulations."
+            )
             return redirect("subscribe", plan_id=plan_id)
 
         buyer_info = {
@@ -393,7 +407,10 @@ def subscribe_view(request, plan_id):
 
         try:
             subscription = manager.create_subscription(
-                plan=plan, user=request.user, payment_method=payment_method, buyer_info=buyer_info
+                plan=plan,
+                user=request.user,
+                payment_method=payment_method,
+                buyer_info=buyer_info,
             )
 
             if subscription.status in ["ACTIVE", "TRIALING"]:
@@ -405,7 +422,9 @@ def subscribe_view(request, plan_id):
 
         except Exception as e:
             logger.exception(f"Error creating subscription for plan {plan_id}: {e}")
-            messages.error(request, "An error occurred while processing your subscription.")
+            messages.error(
+                request, "An error occurred while processing your subscription."
+            )
             return redirect("subscribe", plan_id=plan_id)
 
     return render(request, "shop/subscribe.html", {"plan": plan})
@@ -417,9 +436,13 @@ def subscription_detail_view(request, subscription_id):
 
     from django_iyzico.subscription_models import Subscription
 
-    subscription = get_object_or_404(Subscription, id=subscription_id, user=request.user)
+    subscription = get_object_or_404(
+        Subscription, id=subscription_id, user=request.user
+    )
 
-    return render(request, "shop/subscription_detail.html", {"subscription": subscription})
+    return render(
+        request, "shop/subscription_detail.html", {"subscription": subscription}
+    )
 
 
 # ============================================================================
@@ -457,12 +480,20 @@ def refund_request_view(request, order_id):
                 try:
                     refund_amount = Decimal(refund_amount_str)
                     if refund_amount <= 0:
-                        messages.error(request, "Refund amount must be greater than zero.")
-                        return render(request, "shop/refund_request.html", {"order": order})
+                        messages.error(
+                            request, "Refund amount must be greater than zero."
+                        )
+                        return render(
+                            request, "shop/refund_request.html", {"order": order}
+                        )
                     # Validate refund amount doesn't exceed order amount
                     if refund_amount > order.amount:
-                        messages.error(request, "Refund amount cannot exceed order amount.")
-                        return render(request, "shop/refund_request.html", {"order": order})
+                        messages.error(
+                            request, "Refund amount cannot exceed order amount."
+                        )
+                        return render(
+                            request, "shop/refund_request.html", {"order": order}
+                        )
                 except (InvalidOperation, ValueError, TypeError) as e:
                     logger.warning(f"Invalid refund amount: {refund_amount_str} - {e}")
                     messages.error(request, "Invalid refund amount format.")

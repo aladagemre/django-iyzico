@@ -6,7 +6,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("django_iyzico", "0001_add_subscription_models"),
@@ -20,7 +19,10 @@ class Migration(migrations.Migration):
                 (
                     "id",
                     models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
                     ),
                 ),
                 (
@@ -47,7 +49,9 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "card_last_four",
-                    models.CharField(help_text="Last 4 digits of card number", max_length=4),
+                    models.CharField(
+                        help_text="Last 4 digits of card number", max_length=4
+                    ),
                 ),
                 (
                     "card_brand",
@@ -85,7 +89,10 @@ class Migration(migrations.Migration):
                 (
                     "card_bank_name",
                     models.CharField(
-                        blank=True, help_text="Issuing bank name", max_length=100, null=True
+                        blank=True,
+                        help_text="Issuing bank name",
+                        max_length=100,
+                        null=True,
                     ),
                 ),
                 (
@@ -99,11 +106,15 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "expiry_month",
-                    models.CharField(help_text="Expiry month (MM format)", max_length=2),
+                    models.CharField(
+                        help_text="Expiry month (MM format)", max_length=2
+                    ),
                 ),
                 (
                     "expiry_year",
-                    models.CharField(help_text="Expiry year (YYYY format)", max_length=4),
+                    models.CharField(
+                        help_text="Expiry year (YYYY format)", max_length=4
+                    ),
                 ),
                 (
                     "bin_number",
@@ -136,7 +147,8 @@ class Migration(migrations.Migration):
                     models.BooleanField(
                         default=False,
                         help_text=(
-                            "Whether this card has been verified " "via a successful transaction"
+                            "Whether this card has been verified "
+                            "via a successful transaction"
                         ),
                     ),
                 ),
@@ -162,7 +174,9 @@ class Migration(migrations.Migration):
                 (
                     "last_used_at",
                     models.DateTimeField(
-                        blank=True, help_text="When this payment method was last used", null=True
+                        blank=True,
+                        help_text="When this payment method was last used",
+                        null=True,
                     ),
                 ),
                 (
@@ -186,7 +200,8 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="paymentmethod",
             index=models.Index(
-                fields=["user", "is_active", "is_default"], name="iyzico_pm_user_act_idx"
+                fields=["user", "is_active", "is_default"],
+                name="iyzico_pm_user_act_idx",
             ),
         ),
         migrations.AddIndex(
@@ -195,7 +210,9 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="paymentmethod",
-            index=models.Index(fields=["expiry_year", "expiry_month"], name="iyzico_pm_expiry_idx"),
+            index=models.Index(
+                fields=["expiry_year", "expiry_month"], name="iyzico_pm_expiry_idx"
+            ),
         ),
         # Add constraint for PaymentMethod - only one default per user
         migrations.AddConstraint(

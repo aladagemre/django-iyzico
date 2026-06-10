@@ -664,7 +664,7 @@ class TestFormatInstallmentTable:
         options = [
             {
                 "installment_count": i,
-                "monthly_payment": Decimal(f"{100/i:.2f}"),
+                "monthly_payment": Decimal(f"{100 / i:.2f}"),
                 "total_with_fees": Decimal("100.00"),
                 "installment_rate": Decimal("0.00"),
             }

@@ -64,7 +64,9 @@ def calculate_installment_payment(
         "installment_count": installment_count,
         "installment_rate": installment_rate,
         "total_fee": total_fee.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-        "total_with_fees": total_with_fees.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        "total_with_fees": total_with_fees.quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        ),
         "monthly_payment": monthly_payment,
     }
 
@@ -146,7 +148,9 @@ def validate_installment_count(
         raise ValueError("Installment count must be an integer")
 
     if installment_count < min_count or installment_count > max_count:
-        raise ValueError(f"Installment count must be between {min_count} and {max_count}")
+        raise ValueError(
+            f"Installment count must be between {min_count} and {max_count}"
+        )
 
     return True
 
@@ -381,7 +385,9 @@ def get_recommended_installment(
         return None
 
     # Sort by total amount
-    sorted_options = sorted(with_fees, key=lambda x: x.get("total_with_fees", Decimal("999999.99")))
+    sorted_options = sorted(
+        with_fees, key=lambda x: x.get("total_with_fees", Decimal("999999.99"))
+    )
 
     # Prefer 3-6 installments
     for opt in sorted_options:

@@ -368,7 +368,9 @@ class TestCurrencyModelIntegration:
         gbp_amount = payment.convert_to_currency("GBP")
         try_amount = payment.convert_to_currency("TRY")
 
-        assert all(amt > Decimal("0.00") for amt in [eur_amount, gbp_amount, try_amount])
+        assert all(
+            amt > Decimal("0.00") for amt in [eur_amount, gbp_amount, try_amount]
+        )
 
         # Get amount in TRY
         try_amount2 = payment.get_amount_in_try()

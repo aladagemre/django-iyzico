@@ -27,7 +27,11 @@ from django.views.decorators.http import require_http_methods
 from django_iyzico.client import IyzicoClient
 from django_iyzico.exceptions import CardError, PaymentError, ValidationError
 from django_iyzico.signals import payment_completed, payment_failed
-from django_iyzico.utils import calculate_installment_amount, generate_basket_id, validate_amount
+from django_iyzico.utils import (
+    calculate_installment_amount,
+    generate_basket_id,
+    validate_amount,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +56,9 @@ def ecommerce_checkout(request: HttpRequest) -> HttpResponse:
 
     if request.method == "GET":
         # Display checkout form
-        cart_items = CartItem.objects.filter(user=request.user, ordered=False).select_related(
-            "product"
-        )
+        cart_items = CartItem.objects.filter(
+            user=request.user, ordered=False
+        ).select_related("product")
 
         total_amount = sum(item.get_total_price() for item in cart_items)
 
@@ -68,9 +72,9 @@ def ecommerce_checkout(request: HttpRequest) -> HttpResponse:
     # POST - Process payment
     try:
         # Validate cart
-        cart_items = CartItem.objects.filter(user=request.user, ordered=False).select_related(
-            "product"
-        )
+        cart_items = CartItem.objects.filter(
+            user=request.user, ordered=False
+        ).select_related("product")
 
         if not cart_items.exists():
             messages.error(request, "Your cart is empty.")
@@ -112,7 +116,9 @@ def ecommerce_checkout(request: HttpRequest) -> HttpResponse:
                 {
                     "id": str(item.product.id),
                     "name": item.product.name[:128],  # Max 128 chars
-                    "category1": item.product.category.name if item.product.category else "Product",
+                    "category1": item.product.category.name
+                    if item.product.category
+                    else "Product",
                     "itemType": "PHYSICAL",
                     "price": str(item.get_total_price()),
                 }
@@ -239,11 +245,14 @@ def subscribe_to_premium(request: HttpRequest) -> JsonResponse:
         plan = get_object_or_404(SubscriptionPlan, id=plan_id)
 
         # Check for existing active subscription
-        existing = Subscription.objects.filter(user=request.user, status="active").first()
+        existing = Subscription.objects.filter(
+            user=request.user, status="active"
+        ).first()
 
         if existing:
             return JsonResponse(
-                {"success": False, "error": "You already have an active subscription."}, status=400
+                {"success": False, "error": "You already have an active subscription."},
+                status=400,
             )
 
         with transaction.atomic():
@@ -394,7 +403,9 @@ def marketplace_checkout(request: HttpRequest) -> HttpResponse:
                 vendor_groups[vendor_id].append(item)
 
             # Create main order
-            total_amount = sum(Decimal(item["price"]) * item["quantity"] for item in cart_items)
+            total_amount = sum(
+                Decimal(item["price"]) * item["quantity"] for item in cart_items
+            )
 
             main_order = MarketplaceOrder.objects.create(
                 buyer=request.user,
@@ -405,7 +416,9 @@ def marketplace_checkout(request: HttpRequest) -> HttpResponse:
 
             # Create sub-orders for each vendor
             for vendor_id, items in vendor_groups.items():
-                vendor_total = sum(Decimal(item["price"]) * item["quantity"] for item in items)
+                vendor_total = sum(
+                    Decimal(item["price"]) * item["quantity"] for item in items
+                )
 
                 # Platform takes 10% commission
                 platform_commission = vendor_total * Decimal("0.10")
@@ -474,7 +487,9 @@ def get_installment_options(request: HttpRequest) -> JsonResponse:
         options = []
         for installment_count, rate in installment_rates.items():
             total_with_fee = amount * (1 + rate)
-            monthly_payment = calculate_installment_amount(total_with_fee, installment_count)
+            monthly_payment = calculate_installment_amount(
+                total_with_fee, installment_count
+            )
 
             options.append(
                 {
@@ -706,7 +721,8 @@ def handle_payment_failure(sender, instance, **kwargs):
     # Log for fraud detection
     if instance.error_code in ["5006", "5015"]:  # Card declined or blocked
         logger.warning(
-            f"Potential fraud attempt: {instance.buyer_email}, " f"error: {instance.error_code}"
+            f"Potential fraud attempt: {instance.buyer_email}, "
+            f"error: {instance.error_code}"
         )
 
 
@@ -745,7 +761,9 @@ def generate_payment_report(request: HttpRequest) -> HttpResponse:
 
     # Get payments in date range
     payments = Order.objects.filter(
-        created_at__date__gte=start_date, created_at__date__lte=end_date, status="success"
+        created_at__date__gte=start_date,
+        created_at__date__lte=end_date,
+        status="success",
     ).order_by("created_at")
 
     # Generate CSV report

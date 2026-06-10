@@ -20,6 +20,8 @@ urlpatterns = [
     path("payments/create/", api_views.create_payment, name="api-payment-create"),
     path("payments/stats/", api_views.payment_stats, name="api-payment-stats"),
     path(
-        "installments/options/", api_views.get_installment_options, name="api-installment-options"
+        "installments/options/",
+        api_views.get_installment_options,
+        name="api-installment-options",
     ),
 ]

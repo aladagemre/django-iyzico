@@ -456,7 +456,9 @@ class TestUpdateFromResponse:
         )
 
         # A replayed/forged success event arrives after the refund.
-        payment.update_from_response({"status": "success", "paymentId": "x"}, save=False)
+        payment.update_from_response(
+            {"status": "success", "paymentId": "x"}, save=False
+        )
 
         # Status must remain REFUNDED.
         assert payment.status == PaymentStatus.REFUNDED

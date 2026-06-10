@@ -199,7 +199,10 @@ if HAS_DRF:
                 successful=Count("id", filter=Q(status=PaymentStatus.SUCCESS)),
                 failed=Count("id", filter=Q(status=PaymentStatus.FAILED)),
                 pending=Count(
-                    "id", filter=Q(status__in=[PaymentStatus.PENDING, PaymentStatus.PROCESSING])
+                    "id",
+                    filter=Q(
+                        status__in=[PaymentStatus.PENDING, PaymentStatus.PROCESSING]
+                    ),
                 ),
                 total_amount=Sum("amount"),
                 successful_amount=Sum("amount", filter=Q(status=PaymentStatus.SUCCESS)),
@@ -301,7 +304,9 @@ if HAS_DRF:
                             "message": "Refund processed successfully",
                             "refund_id": refund_response.refund_id,
                             "payment_id": refund_response.payment_id,
-                            "amount": str(refund_response.price) if refund_response.price else None,
+                            "amount": str(refund_response.price)
+                            if refund_response.price
+                            else None,
                             "currency": refund_response.currency,
                         },
                         status=status.HTTP_200_OK,

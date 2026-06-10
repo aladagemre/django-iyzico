@@ -310,7 +310,9 @@ class IyzicoClient:
         """
         if self._options is None:
             self._options = self.settings.get_options()
-            logger.debug(f"Loaded Iyzico options (base_url={self._options['base_url']})")
+            logger.debug(
+                f"Loaded Iyzico options (base_url={self._options['base_url']})"
+            )
         return self._options
 
     def create_payment(
@@ -520,7 +522,9 @@ class IyzicoClient:
 
             # Log response
             if response.is_successful():
-                logger.info(f"3DS initialized - conversation_id={response.conversation_id}")
+                logger.info(
+                    f"3DS initialized - conversation_id={response.conversation_id}"
+                )
             else:
                 logger.warning(
                     f"3DS initialization failed - error_code={response.error_code}, "
@@ -945,7 +949,9 @@ class IyzicoClient:
         # Add amount for partial refund
         if amount is not None:
             request_data["price"] = format_price(amount)
-            logger.info(f"Initiating partial refund - payment_id={payment_id}, " f"amount={amount}")
+            logger.info(
+                f"Initiating partial refund - payment_id={payment_id}, amount={amount}"
+            )
         else:
             logger.info(f"Initiating full refund - payment_id={payment_id}")
 
@@ -1071,7 +1077,9 @@ class IyzicoClient:
 
             if status != "success":
                 error_code = response_dict.get("errorCode")
-                error_message = response_dict.get("errorMessage", "Card registration failed")
+                error_message = response_dict.get(
+                    "errorMessage", "Card registration failed"
+                )
 
                 logger.warning(
                     f"Card registration failed - error_code={error_code}, "
@@ -1184,7 +1192,9 @@ class IyzicoClient:
 
             if status != "success":
                 error_code = response_dict.get("errorCode")
-                error_message = response_dict.get("errorMessage", "Card deletion failed")
+                error_message = response_dict.get(
+                    "errorMessage", "Card deletion failed"
+                )
 
                 logger.warning(
                     f"Card deletion failed - error_code={error_code}, "

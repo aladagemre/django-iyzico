@@ -132,9 +132,13 @@ class Command(BaseCommand):
         self.stdout.write(self.style.WARNING("PAYMENT CLEANUP SUMMARY"))
         self.stdout.write("=" * 60)
         self.stdout.write(f"Failed/Cancelled (older than {days} days): {failed_count}")
-        self.stdout.write(f"Successful (older than {keep_successful} days): {successful_count}")
+        self.stdout.write(
+            f"Successful (older than {keep_successful} days): {successful_count}"
+        )
         self.stdout.write("=" * 60)
-        self.stdout.write(self.style.WARNING(f"TOTAL TO DELETE: {total_count} payments"))
+        self.stdout.write(
+            self.style.WARNING(f"TOTAL TO DELETE: {total_count} payments")
+        )
         self.stdout.write("=" * 60 + "\n")
 
         if total_count == 0:
@@ -147,7 +151,9 @@ class Command(BaseCommand):
 
         # Export if requested
         if export_path and not dry_run:
-            self._export_payments(old_failed, old_successful, export_path, options["verbosity"])
+            self._export_payments(
+                old_failed, old_successful, export_path, options["verbosity"]
+            )
 
         if dry_run:
             self.stdout.write(
@@ -185,7 +191,9 @@ class Command(BaseCommand):
             self.stdout.write(f"Failed/Cancelled payments deleted: {deleted_failed}")
             self.stdout.write(f"Successful payments deleted: {deleted_successful}")
             self.stdout.write("=" * 60)
-            self.stdout.write(self.style.SUCCESS(f"Total records deleted: {total_deleted}"))
+            self.stdout.write(
+                self.style.SUCCESS(f"Total records deleted: {total_deleted}")
+            )
             self.stdout.write("=" * 60 + "\n")
 
             # Show detailed breakdown if verbose
@@ -269,7 +277,9 @@ class Command(BaseCommand):
 
         self.stdout.write("")
 
-    def _export_payments(self, old_failed, old_successful, export_path: str, verbosity: int):
+    def _export_payments(
+        self, old_failed, old_successful, export_path: str, verbosity: int
+    ):
         """
         Export payments to CSV before deletion.
 
@@ -335,7 +345,9 @@ class Command(BaseCommand):
 
             total_count = old_failed.count() + old_successful.count()
             self.stdout.write(
-                self.style.SUCCESS(f"Exported {total_count} payments to {export_path}\n")
+                self.style.SUCCESS(
+                    f"Exported {total_count} payments to {export_path}\n"
+                )
             )
 
         except Exception as e:

@@ -101,7 +101,9 @@ class TestConcurrentBillingProtection(TestCase):
         manager = SubscriptionManager(client=mock_client)
 
         # Track payment counts
-        payments_before = SubscriptionPayment.objects.filter(subscription=self.subscription).count()
+        payments_before = SubscriptionPayment.objects.filter(
+            subscription=self.subscription
+        ).count()
 
         results = []
         errors = []
@@ -133,16 +135,18 @@ class TestConcurrentBillingProtection(TestCase):
             t.join()
 
         # Should have at most 1 new payment (the first successful one)
-        payments_after = SubscriptionPayment.objects.filter(subscription=self.subscription).count()
+        payments_after = SubscriptionPayment.objects.filter(
+            subscription=self.subscription
+        ).count()
 
         # Either all return the same payment (idempotent) or only one succeeds
         # Count successful payments (not stored since we just need to verify assertion)
         _ = [r for r in results if r.status == "success"]
 
         # At most one successful payment should be created
-        assert (
-            payments_after - payments_before <= 1
-        ), f"Expected at most 1 new payment, got {payments_after - payments_before}"
+        assert payments_after - payments_before <= 1, (
+            f"Expected at most 1 new payment, got {payments_after - payments_before}"
+        )
 
 
 class TestPaymentMethodSecurity(TestCase):
@@ -178,9 +182,9 @@ class TestPaymentMethodSecurity(TestCase):
                 value = getattr(payment_method, field.name)
                 if isinstance(value, str):
                     # Should not contain anything that looks like a full card number
-                    assert (
-                        len(value) < 16 or not value.isdigit()
-                    ), f"Field {field.name} may contain sensitive card data"
+                    assert len(value) < 16 or not value.isdigit(), (
+                        f"Field {field.name} may contain sensitive card data"
+                    )
 
     def test_to_payment_dict_returns_only_tokens(self):
         """Verify to_payment_dict returns only token references."""
@@ -239,8 +243,13 @@ class TestCardMasking(TestCase):
             "cardNumber" not in masked["card"]
             or masked["card"].get("cardNumber") == "***REDACTED***"
         )
-        assert "number" not in masked["card"] or masked["card"].get("number") == "***REDACTED***"
-        assert "cvc" not in masked["card"] or masked["card"].get("cvc") == "***REDACTED***"
+        assert (
+            "number" not in masked["card"]
+            or masked["card"].get("number") == "***REDACTED***"
+        )
+        assert (
+            "cvc" not in masked["card"] or masked["card"].get("cvc") == "***REDACTED***"
+        )
 
         # Should keep cardholder name
         assert masked["card"]["cardHolderName"] == "Test User"
@@ -306,7 +315,10 @@ class TestBINValidation(TestCase):
         for bin_number in invalid_bins:
             with pytest.raises(IyzicoValidationException) as exc_info:
                 validate_bin_number(bin_number, allow_test_bins=True)
-            assert "MII" in str(exc_info.value) or "first digit" in str(exc_info.value).lower()
+            assert (
+                "MII" in str(exc_info.value)
+                or "first digit" in str(exc_info.value).lower()
+            )
 
     def test_invalid_length_rejected(self):
         """Test that BINs with wrong length are rejected."""
@@ -371,7 +383,9 @@ class TestRateLimiting(TestCase):
         """Clear cache before each test."""
         cache.clear()
 
-    @override_settings(IYZICO_RATE_LIMITING_ENABLED=True, IYZICO_RATE_LIMIT_IN_DEBUG=True)
+    @override_settings(
+        IYZICO_RATE_LIMITING_ENABLED=True, IYZICO_RATE_LIMIT_IN_DEBUG=True
+    )
     def test_rate_limit_blocks_excessive_requests(self):
         """Test that rate limit blocks requests after threshold."""
         from django_iyzico.installment_client import InstallmentClient
@@ -385,7 +399,7 @@ class TestRateLimiting(TestCase):
         # First 5 requests should succeed
         for i in range(5):
             result = client._check_rate_limit(identifier)
-            assert result is True, f"Request {i+1} should have succeeded"
+            assert result is True, f"Request {i + 1} should have succeeded"
 
         # 6th request should be blocked
         result = client._check_rate_limit(identifier)
@@ -427,7 +441,9 @@ class TestWebhookSecurity(TestCase):
         from django_iyzico.views import webhook_view
 
         factory = RequestFactory()
-        request = factory.post("/webhook/", data='{"test": true}', content_type="application/json")
+        request = factory.post(
+            "/webhook/", data='{"test": true}', content_type="application/json"
+        )
         request.META["REMOTE_ADDR"] = "1.2.3.4"
 
         # Mock the settings

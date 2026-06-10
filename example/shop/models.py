@@ -60,7 +60,9 @@ class Order(AbstractIyzicoPayment):
     """
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="orders")
-    products = models.ManyToManyField(Product, through="OrderItem", related_name="orders")
+    products = models.ManyToManyField(
+        Product, through="OrderItem", related_name="orders"
+    )
 
     # Order-specific fields
     order_number = models.CharField(max_length=100, unique=True, blank=True)
@@ -88,7 +90,9 @@ class Order(AbstractIyzicoPayment):
         ("CANCELLED", "Cancelled"),
         ("REFUNDED", "Refunded"),
     ]
-    order_status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="CART")
+    order_status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default="CART"
+    )
 
     notes = models.TextField(blank=True)
 
@@ -147,9 +151,13 @@ class OrderItem(models.Model):
     """Order item (product + quantity) in an order."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
-    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="order_items")
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name="order_items"
+    )
     quantity = models.IntegerField(default=1)
-    price = models.DecimalField(max_digits=10, decimal_places=2, help_text="Price at time of order")
+    price = models.DecimalField(
+        max_digits=10, decimal_places=2, help_text="Price at time of order"
+    )
     currency = models.CharField(max_length=3, default="TRY")
 
     class Meta:
@@ -157,7 +165,9 @@ class OrderItem(models.Model):
         unique_together = ["order", "product"]
 
     def __str__(self):
-        return f"{self.quantity}x {self.product.name} in Order #{self.order.order_number}"
+        return (
+            f"{self.quantity}x {self.product.name} in Order #{self.order.order_number}"
+        )
 
     def save(self, *args, **kwargs):
         # Store price from product if not set

@@ -147,7 +147,9 @@ def checkout_3ds_view(request):
                 order.payment_status = "FAILED"
                 order.error_message = response.error_message
                 order.save()
-                messages.error(request, f"Payment initialization failed: {response.error_message}")
+                messages.error(
+                    request, f"Payment initialization failed: {response.error_message}"
+                )
                 return redirect("checkout_3ds")
 
         except ThreeDSecureError as e:

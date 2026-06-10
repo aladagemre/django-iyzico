@@ -343,7 +343,9 @@ class TestRefundAction:
             sample_payment.refresh_from_db()
             assert sample_payment.status == PaymentStatus.REFUNDED
 
-    def test_refund_payment_cannot_refund(self, payment_admin, admin_request, sample_payment):
+    def test_refund_payment_cannot_refund(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test refund action on non-refundable payment."""
         sample_payment.status = PaymentStatus.FAILED
         sample_payment.save()
@@ -353,7 +355,9 @@ class TestRefundAction:
 
         # Verify no exception was raised (warning message should be shown)
 
-    def test_refund_payment_no_method(self, payment_admin, admin_request, sample_payment):
+    def test_refund_payment_no_method(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test refund action when model doesn't have process_refund."""
         # Use patch to remove the method
         from django_iyzico.models import AbstractIyzicoPayment
@@ -379,7 +383,9 @@ class TestRefundAction:
 class TestExportCSVAction:
     """Test export_csv admin action."""
 
-    def test_export_csv_single_payment(self, payment_admin, admin_request, sample_payment):
+    def test_export_csv_single_payment(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test CSV export with single payment."""
         queryset = TestPayment.objects.filter(id=sample_payment.id)
         response = payment_admin.export_csv(admin_request, queryset)
@@ -435,21 +441,27 @@ class TestExportCSVAction:
 class TestDeletePermission:
     """Test has_delete_permission method."""
 
-    def test_cannot_delete_successful_payment(self, payment_admin, admin_request, sample_payment):
+    def test_cannot_delete_successful_payment(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test that successful payments cannot be deleted."""
         sample_payment.status = PaymentStatus.SUCCESS
 
         can_delete = payment_admin.has_delete_permission(admin_request, sample_payment)
         assert can_delete is False
 
-    def test_can_delete_failed_payment(self, payment_admin, admin_request, sample_payment):
+    def test_can_delete_failed_payment(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test that failed payments can be deleted."""
         sample_payment.status = PaymentStatus.FAILED
 
         can_delete = payment_admin.has_delete_permission(admin_request, sample_payment)
         assert can_delete is True
 
-    def test_can_delete_pending_payment(self, payment_admin, admin_request, sample_payment):
+    def test_can_delete_pending_payment(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test that pending payments can be deleted."""
         sample_payment.status = PaymentStatus.PENDING
 
@@ -661,7 +673,9 @@ class TestSanitizeCSVField:
 class TestRefundPaymentEdgeCases:
     """Test edge cases for refund_payment action."""
 
-    def test_refund_payment_exception_handling(self, payment_admin, admin_request, sample_payment):
+    def test_refund_payment_exception_handling(
+        self, payment_admin, admin_request, sample_payment
+    ):
         """Test refund action handles exceptions gracefully."""
         queryset = TestPayment.objects.filter(id=sample_payment.id)
 
@@ -669,7 +683,9 @@ class TestRefundPaymentEdgeCases:
         def mock_refund_error(self, ip_address, **kwargs):
             raise Exception("Payment gateway error")
 
-        with patch.object(TestPayment, "process_refund", mock_refund_error, create=True):
+        with patch.object(
+            TestPayment, "process_refund", mock_refund_error, create=True
+        ):
             # Should not raise, but handle gracefully
             payment_admin.refund_payment(admin_request, queryset)
 
@@ -689,12 +705,16 @@ class TestAmountDisplayEdgeCases:
         sample_payment.currency = "TRY"
 
         # Mock to force fallback path by raising exception
-        with patch.object(sample_payment, "get_formatted_amount", side_effect=Exception("Error")):
+        with patch.object(
+            sample_payment, "get_formatted_amount", side_effect=Exception("Error")
+        ):
             display = payment_admin.get_amount_display_admin(sample_payment)
             # Should still return something sensible via fallback
             assert "100" in str(display)
 
-    def test_amount_display_with_different_amounts_fallback(self, payment_admin, sample_payment):
+    def test_amount_display_with_different_amounts_fallback(
+        self, payment_admin, sample_payment
+    ):
         """Test amount display fallback with different paid amount."""
         sample_payment.amount = Decimal("100.00")
         sample_payment.paid_amount = Decimal("110.00")

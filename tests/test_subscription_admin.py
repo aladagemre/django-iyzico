@@ -387,14 +387,18 @@ class TestSubscriptionAdmin:
 
         queryset = Subscription.objects.filter(id=subscription.id)
 
-        with patch("django_iyzico.subscription_manager.SubscriptionManager") as mock_manager_class:
+        with patch(
+            "django_iyzico.subscription_manager.SubscriptionManager"
+        ) as mock_manager_class:
             mock_manager = mock_manager_class.return_value
 
             subscription_admin.cancel_subscriptions(request, queryset)
 
             mock_manager.cancel_subscription.assert_called_once()
 
-    def test_get_queryset_optimization(self, subscription_admin, request_factory, admin_user):
+    def test_get_queryset_optimization(
+        self, subscription_admin, request_factory, admin_user
+    ):
         """Test queryset optimization with select_related."""
         request = request_factory.get("/")
         request.user = admin_user
@@ -480,7 +484,9 @@ class TestSubscriptionPaymentAdmin:
         assert "subscription__user__email" in payment_admin.search_fields
         assert "subscription__user__username" in payment_admin.search_fields
 
-    def test_get_queryset_optimization(self, payment_admin, request_factory, admin_user):
+    def test_get_queryset_optimization(
+        self, payment_admin, request_factory, admin_user
+    ):
         """Test queryset optimization."""
         request = request_factory.get("/")
         request.user = admin_user
@@ -585,7 +591,9 @@ class TestPaymentMethodAdmin:
         assert "Visa" in result
         assert "#1A1F71" in result  # Visa blue
 
-    def test_get_card_brand_badge_mastercard(self, payment_method_admin, payment_method):
+    def test_get_card_brand_badge_mastercard(
+        self, payment_method_admin, payment_method
+    ):
         """Test card brand badge for Mastercard."""
         payment_method.card_brand = CardBrand.MASTERCARD
         result = payment_method_admin.get_card_brand_badge(payment_method)
@@ -633,7 +641,9 @@ class TestPaymentMethodAdmin:
         assert "1/2020" in result
         assert "EXPIRED" in result
 
-    def test_get_expiry_display_expires_soon(self, payment_method_admin, payment_method):
+    def test_get_expiry_display_expires_soon(
+        self, payment_method_admin, payment_method
+    ):
         """Test expiry display for card expiring soon."""
         now = timezone.now()
         # Set to expire at end of current month (within 30 days)
@@ -649,7 +659,9 @@ class TestPaymentMethodAdmin:
 
         assert "No usage" in result
 
-    def test_get_usage_stats_with_usage(self, payment_method_admin, payment_method, regular_user):
+    def test_get_usage_stats_with_usage(
+        self, payment_method_admin, payment_method, regular_user
+    ):
         """Test usage stats with payment history."""
         # Create subscription and payments
         plan = SubscriptionPlan.objects.create(
@@ -686,7 +698,9 @@ class TestPaymentMethodAdmin:
         assert "payment(s)" in result
         assert "99.99" in result
 
-    def test_get_detailed_usage_stats(self, payment_method_admin, payment_method, regular_user):
+    def test_get_detailed_usage_stats(
+        self, payment_method_admin, payment_method, regular_user
+    ):
         """Test detailed usage stats display."""
         # Create subscription and payments
         plan = SubscriptionPlan.objects.create(
@@ -730,7 +744,9 @@ class TestPaymentMethodAdmin:
         assert "Total Amount Billed" in result
         assert "1234" in result  # Last four digits
 
-    def test_get_detailed_usage_stats_never_used(self, payment_method_admin, payment_method):
+    def test_get_detailed_usage_stats_never_used(
+        self, payment_method_admin, payment_method
+    ):
         """Test detailed usage stats when never used."""
         payment_method.last_used_at = None
         result = payment_method_admin.get_detailed_usage_stats(payment_method)
@@ -787,7 +803,12 @@ class TestPaymentMethodAdmin:
         assert payment_method.is_default is True
 
     def test_set_as_default_action_multiple_selected(
-        self, payment_method_admin, request_factory, admin_user, payment_method, regular_user
+        self,
+        payment_method_admin,
+        request_factory,
+        admin_user,
+        payment_method,
+        regular_user,
     ):
         """Test set_as_default action with multiple cards selected."""
         # Create second payment method
@@ -806,7 +827,9 @@ class TestPaymentMethodAdmin:
         request.user = admin_user
         add_messages_support(request)
 
-        queryset = PaymentMethod.objects.filter(id__in=[payment_method.id, second_pm.id])
+        queryset = PaymentMethod.objects.filter(
+            id__in=[payment_method.id, second_pm.id]
+        )
         payment_method_admin.set_as_default(request, queryset)
 
         # Should not set default (error message shown instead)
@@ -920,7 +943,9 @@ class TestPaymentMethodAdmin:
         can_delete = payment_method_admin.has_delete_permission(request, payment_method)
         assert can_delete is False
 
-    def test_get_queryset_optimization(self, payment_method_admin, request_factory, admin_user):
+    def test_get_queryset_optimization(
+        self, payment_method_admin, request_factory, admin_user
+    ):
         """Test queryset optimization with select_related."""
         request = request_factory.get("/")
         request.user = admin_user

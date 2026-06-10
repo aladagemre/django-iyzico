@@ -19,7 +19,10 @@ class Migration(migrations.Migration):
                 (
                     "id",
                     models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
                     ),
                 ),
                 (
@@ -30,9 +33,18 @@ class Migration(migrations.Migration):
                         unique=True,
                     ),
                 ),
-                ("event_type", models.CharField(blank=True, default="", max_length=100)),
-                ("payment_id", models.CharField(blank=True, default="", max_length=100)),
-                ("conversation_id", models.CharField(blank=True, default="", max_length=255)),
+                (
+                    "event_type",
+                    models.CharField(blank=True, default="", max_length=100),
+                ),
+                (
+                    "payment_id",
+                    models.CharField(blank=True, default="", max_length=100),
+                ),
+                (
+                    "conversation_id",
+                    models.CharField(blank=True, default="", max_length=255),
+                ),
                 ("created_at", models.DateTimeField(default=django.utils.timezone.now)),
             ],
             options={
@@ -41,7 +53,9 @@ class Migration(migrations.Migration):
                 "db_table": "iyzico_processed_webhook_events",
                 "ordering": ["-created_at"],
                 "indexes": [
-                    models.Index(fields=["payment_id"], name="iyzico_proc_payment_b28640_idx")
+                    models.Index(
+                        fields=["payment_id"], name="iyzico_proc_payment_b28640_idx"
+                    )
                 ],
             },
         ),

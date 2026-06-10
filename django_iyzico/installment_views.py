@@ -544,7 +544,9 @@ try:
             bin_number = request.query_params.get("bin")
             amount_str = request.query_params.get("amount")
             # Currency parameter - defaults to TRY but can be overridden
-            currency = (request.query_params.get("currency", "TRY") or "TRY").strip().upper()
+            currency = (
+                (request.query_params.get("currency", "TRY") or "TRY").strip().upper()
+            )
             valid_currencies = {"TRY", "USD", "EUR", "GBP"}
             if currency not in valid_currencies:
                 currency = "TRY"
@@ -572,7 +574,9 @@ try:
 
             try:
                 client = InstallmentClient()
-                best_options = client.get_best_installment_options(bin_number, amount, max_options)
+                best_options = client.get_best_installment_options(
+                    bin_number, amount, max_options
+                )
 
                 from .installment_utils import format_installment_display
 
@@ -633,7 +637,9 @@ try:
 
             try:
                 client = InstallmentClient()
-                option = client.validate_installment_option(bin_number, amount, installment_number)
+                option = client.validate_installment_option(
+                    bin_number, amount, installment_number
+                )
 
                 if option:
                     return Response(

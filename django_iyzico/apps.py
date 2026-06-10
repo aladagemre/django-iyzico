@@ -32,7 +32,10 @@ class DjangoIyzicoConfig(AppConfig):
         try:
             from .settings import iyzico_settings
 
-            if not getattr(settings, "DEBUG", False) and "sandbox" in iyzico_settings.base_url:
+            if (
+                not getattr(settings, "DEBUG", False)
+                and "sandbox" in iyzico_settings.base_url
+            ):
                 logger.warning(
                     "IYZICO_BASE_URL points at the iyzico SANDBOX while DEBUG=False. "
                     "Real payments will NOT settle. Set IYZICO_BASE_URL to "

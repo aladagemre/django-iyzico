@@ -24,7 +24,10 @@ try:
         PaymentFilterSerializer,
         RefundRequestSerializer,
     )
-    from django_iyzico.viewsets import IyzicoPaymentManagementViewSet, IyzicoPaymentViewSet
+    from django_iyzico.viewsets import (
+        IyzicoPaymentManagementViewSet,
+        IyzicoPaymentViewSet,
+    )
 
     HAS_DRF_COMPONENTS = True
 except ImportError:
@@ -447,7 +450,9 @@ class TestIyzicoPaymentManagementViewSet:
 
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
-    def test_refund_non_refundable_payment(self, viewset_class, factory, admin_user, payment_model):
+    def test_refund_non_refundable_payment(
+        self, viewset_class, factory, admin_user, payment_model
+    ):
         """Test refunding a non-refundable payment."""
         # Create failed payment (cannot be refunded)
         payment = payment_model.objects.create(
@@ -457,7 +462,9 @@ class TestIyzicoPaymentManagementViewSet:
             status=PaymentStatus.FAILED,
         )
 
-        request = factory.post(f"/api/payments/{payment.pk}/refund/", {"reason": "Test refund"})
+        request = factory.post(
+            f"/api/payments/{payment.pk}/refund/", {"reason": "Test refund"}
+        )
         force_authenticate(request, user=admin_user)
 
         view = viewset_class.as_view({"post": "refund"})
@@ -466,7 +473,9 @@ class TestIyzicoPaymentManagementViewSet:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "cannot be refunded" in response.data["error"].lower()
 
-    def test_refund_invalid_amount(self, viewset_class, factory, admin_user, payment_model):
+    def test_refund_invalid_amount(
+        self, viewset_class, factory, admin_user, payment_model
+    ):
         """Test refund with invalid amount."""
         payment = payment_model.objects.create(
             payment_id="payment-123",
@@ -476,7 +485,9 @@ class TestIyzicoPaymentManagementViewSet:
         )
 
         # Try to refund negative amount
-        request = factory.post(f"/api/payments/{payment.pk}/refund/", {"amount": "-50.00"})
+        request = factory.post(
+            f"/api/payments/{payment.pk}/refund/", {"amount": "-50.00"}
+        )
         force_authenticate(request, user=admin_user)
 
         view = viewset_class.as_view({"post": "refund"})

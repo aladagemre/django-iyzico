@@ -15,7 +15,10 @@ from django_iyzico.signals import (
     threeds_failed,
     webhook_received,
 )
-from django_iyzico.subscription_signals import subscription_activated, subscription_payment_failed
+from django_iyzico.subscription_signals import (
+    subscription_activated,
+    subscription_payment_failed,
+)
 
 from .models import Order
 
@@ -60,7 +63,9 @@ def on_payment_failed(sender, instance, **kwargs):
 def on_subscription_activated(sender, subscription, **kwargs):
     """Handle subscription activation."""
 
-    logger.info(f"Subscription activated: {subscription.id} for user {subscription.user.id}")
+    logger.info(
+        f"Subscription activated: {subscription.id} for user {subscription.user.id}"
+    )
 
     # Grant premium access
     # subscription.user.grant_premium_access()
@@ -88,7 +93,9 @@ def on_subscription_payment_failed(sender, subscription, payment, **kwargs):
 
 
 @receiver(threeds_completed)
-def on_threeds_completed(sender, payment_id, conversation_id, response, request, **kwargs):
+def on_threeds_completed(
+    sender, payment_id, conversation_id, response, request, **kwargs
+):
     """
     Handle successful 3D Secure payment completion.
 
@@ -161,7 +168,9 @@ def on_threeds_completed(sender, payment_id, conversation_id, response, request,
 
 
 @receiver(threeds_failed)
-def on_threeds_failed(sender, conversation_id, error_code, error_message, request, **kwargs):
+def on_threeds_failed(
+    sender, conversation_id, error_code, error_message, request, **kwargs
+):
     """
     Handle failed 3D Secure payment.
 
@@ -174,7 +183,9 @@ def on_threeds_failed(sender, conversation_id, error_code, error_message, reques
         request: HTTP request from callback
     """
 
-    logger.warning(f"3DS payment failed: conversation_id={conversation_id}, error={error_message}")
+    logger.warning(
+        f"3DS payment failed: conversation_id={conversation_id}, error={error_message}"
+    )
 
     # Find order and update status
     if conversation_id:
@@ -250,7 +261,9 @@ def on_webhook_received(
     # SECURITY: act only on API-confirmed events. If the library could not
     # re-confirm, do not transition the order.
     if not verified:
-        logger.warning(f"Webhook for payment_id={payment_id} was not API-confirmed; ignoring")
+        logger.warning(
+            f"Webhook for payment_id={payment_id} was not API-confirmed; ignoring"
+        )
         return
 
     confirmed = confirmed_response or {}
@@ -289,7 +302,9 @@ def on_webhook_received(
             elif event_type == "CHARGEBACK":
                 # Chargeback received
                 order.payment_status = "CHARGEBACK"
-                order.notes += f"\nChargeback received: {confirmed.get('reason', 'No reason')}"
+                order.notes += (
+                    f"\nChargeback received: {confirmed.get('reason', 'No reason')}"
+                )
                 logger.warning(f"Order {order.id} chargeback via webhook")
 
             # Add other event type handling as needed
@@ -297,7 +312,9 @@ def on_webhook_received(
             order.save()
 
         except Order.DoesNotExist:
-            logger.error(f"Order not found for webhook: conversation_id={conversation_id}")
+            logger.error(
+                f"Order not found for webhook: conversation_id={conversation_id}"
+            )
 
     # Always return success (webhook handler does this automatically)
     # This is handled by the built-in webhook view

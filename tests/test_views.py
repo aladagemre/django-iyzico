@@ -40,7 +40,14 @@ def generate_webhook_signature(data: dict, secret: str = None) -> str:
     status = str(data.get("status", "") or "")
     if data.get("token"):
         payment_id = str(data.get("iyziPaymentId", data.get("paymentId", "")) or "")
-        message = secret + event_type + payment_id + str(data["token"]) + conversation_id + status
+        message = (
+            secret
+            + event_type
+            + payment_id
+            + str(data["token"])
+            + conversation_id
+            + status
+        )
     else:
         payment_id = str(data.get("paymentId", "") or "")
         message = secret + event_type + payment_id + conversation_id + status
@@ -106,7 +113,9 @@ def create_json_post_request(
     request.META["REMOTE_ADDR"] = "127.0.0.1"
     # Add webhook signature if requested
     if include_signature:
-        signature = custom_signature if custom_signature else generate_webhook_signature(data)
+        signature = (
+            custom_signature if custom_signature else generate_webhook_signature(data)
+        )
         request.META["HTTP_X_IYZ_SIGNATURE_V3"] = signature
     return request
 
@@ -139,7 +148,9 @@ class TestThreeDSCallbackView:
         assert "success" in response.url or "payment" in response.url
 
         # Verify client was called
-        mock_client_instance.complete_3ds_payment.assert_called_once_with("payment-token-123")
+        mock_client_instance.complete_3ds_payment.assert_called_once_with(
+            "payment-token-123"
+        )
 
     def test_successful_3ds_callback_post(self, request_factory, mock_iyzico_client):
         """Test successful 3DS callback via POST."""
@@ -281,7 +292,9 @@ class TestThreeDSCallbackView:
         assert request.session.get("last_payment_id") == "test-payment-123"
         assert request.session.get("last_payment_status") == "success"
 
-    def test_threeds_error_triggers_failed_signal(self, request_factory, mock_iyzico_client):
+    def test_threeds_error_triggers_failed_signal(
+        self, request_factory, mock_iyzico_client
+    ):
         """Test ThreeDSecureError triggers failed signal."""
         # Mock IyzicoClient to raise ThreeDSecureError
         mock_client_instance = Mock()
@@ -313,7 +326,9 @@ class TestThreeDSCallbackView:
         finally:
             threeds_failed.disconnect(receiver)
 
-    def test_unexpected_error_triggers_failed_signal(self, request_factory, mock_iyzico_client):
+    def test_unexpected_error_triggers_failed_signal(
+        self, request_factory, mock_iyzico_client
+    ):
         """Test unexpected exception triggers failed signal."""
         # Mock IyzicoClient to raise unexpected exception
         mock_client_instance = Mock()
@@ -416,7 +431,9 @@ class TestWebhookView:
         webhook_received.connect(receiver)
 
         try:
-            request = create_json_post_request(request_factory, "/webhook/", webhook_data)
+            request = create_json_post_request(
+                request_factory, "/webhook/", webhook_data
+            )
 
             webhook_view(request)
 
@@ -467,7 +484,9 @@ class TestWebhookView:
         webhook_received.connect(failing_receiver)
 
         try:
-            request = create_json_post_request(request_factory, "/webhook/", webhook_data)
+            request = create_json_post_request(
+                request_factory, "/webhook/", webhook_data
+            )
 
             response = webhook_view(request)
 
@@ -493,7 +512,9 @@ class TestWebhookView:
         webhook_received.connect(receiver)
 
         try:
-            request = create_json_post_request(request_factory, "/webhook/", webhook_data)
+            request = create_json_post_request(
+                request_factory, "/webhook/", webhook_data
+            )
 
             webhook_view(request)
 
@@ -657,7 +678,10 @@ class TestWebhookReconfirmationAndIdempotency:
                 instance = mock_cls.return_value
                 confirmed = Mock()
                 confirmed.status = "success"
-                confirmed.to_dict.return_value = {"status": "success", "paymentId": "pay-xyz"}
+                confirmed.to_dict.return_value = {
+                    "status": "success",
+                    "paymentId": "pay-xyz",
+                }
                 instance.retrieve_payment.return_value = confirmed
 
                 request, _ = self._make_request(request_factory)
@@ -669,7 +693,9 @@ class TestWebhookReconfirmationAndIdempotency:
             assert captured[0]["verified"] is True
             assert captured[0]["confirmed_status"] == "success"
             # Event recorded for idempotency.
-            assert ProcessedWebhookEvent.objects.filter(payment_id="pay-xyz").count() == 1
+            assert (
+                ProcessedWebhookEvent.objects.filter(payment_id="pay-xyz").count() == 1
+            )
         finally:
             webhook_received.disconnect(receiver)
 

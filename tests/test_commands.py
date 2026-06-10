@@ -327,7 +327,9 @@ class TestCleanupOldPaymentsCommand:
         )
 
         date_800_days = timezone.now() - timedelta(days=800)
-        payment_model.objects.filter(pk=very_old_success.pk).update(created_at=date_800_days)
+        payment_model.objects.filter(pk=very_old_success.pk).update(
+            created_at=date_800_days
+        )
 
         out = io.StringIO()
         call_command(

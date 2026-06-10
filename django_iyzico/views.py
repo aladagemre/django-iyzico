@@ -19,7 +19,12 @@ from .exceptions import IyzicoError, ThreeDSecureError
 from .monitoring import get_monitoring_service
 from .settings import iyzico_settings
 from .signals import threeds_completed, threeds_failed, webhook_received
-from .utils import get_client_ip, is_ip_allowed, sanitize_log_data, verify_webhook_signature
+from .utils import (
+    get_client_ip,
+    is_ip_allowed,
+    sanitize_log_data,
+    verify_webhook_signature,
+)
 
 logger = logging.getLogger(__name__)
 security_logger = logging.getLogger("django_iyzico.security")
@@ -155,7 +160,9 @@ def threeds_callback_view(request: HttpRequest) -> HttpResponse:
         )
 
     # Safe token logging - check length before accessing prefix
-    token_log = f"token_prefix={token[:6]}***" if len(token) >= 6 else "token=<too_short>"
+    token_log = (
+        f"token_prefix={token[:6]}***" if len(token) >= 6 else "token=<too_short>"
+    )
     logger.info(f"3DS callback received - {token_log}")
 
     try:
@@ -414,7 +421,10 @@ def webhook_view(request: HttpRequest) -> JsonResponse:
     from .models import ProcessedWebhookEvent
 
     event_key = ProcessedWebhookEvent.build_event_key(event_type, payment_id)
-    if payment_id and ProcessedWebhookEvent.objects.filter(event_key=event_key).exists():
+    if (
+        payment_id
+        and ProcessedWebhookEvent.objects.filter(event_key=event_key).exists()
+    ):
         logger.info(f"Webhook event already processed, skipping: {event_key}")
         return JsonResponse(
             {"status": "success", "message": "Already processed"},
@@ -529,8 +539,12 @@ def _handle_3ds_success(request: HttpRequest, response) -> HttpResponse:
     from django.conf import settings
 
     # Try to get success URL from various sources, with validation
-    session_url = _validate_redirect_url(request.session.get("iyzico_success_url"), request)
-    settings_url = _validate_redirect_url(getattr(settings, "IYZICO_SUCCESS_URL", None), request)
+    session_url = _validate_redirect_url(
+        request.session.get("iyzico_success_url"), request
+    )
+    settings_url = _validate_redirect_url(
+        getattr(settings, "IYZICO_SUCCESS_URL", None), request
+    )
 
     success_url = session_url or settings_url or "/payment/success/"
 
@@ -582,8 +596,12 @@ def _handle_3ds_error(
     from django.conf import settings
 
     # Try to get error URL from various sources, with validation
-    session_url = _validate_redirect_url(request.session.get("iyzico_error_url"), request)
-    settings_url = _validate_redirect_url(getattr(settings, "IYZICO_ERROR_URL", None), request)
+    session_url = _validate_redirect_url(
+        request.session.get("iyzico_error_url"), request
+    )
+    settings_url = _validate_redirect_url(
+        getattr(settings, "IYZICO_ERROR_URL", None), request
+    )
 
     error_url = session_url or settings_url or "/payment/error/"
 

@@ -697,7 +697,14 @@ def _reference_iyzico_webhook_signature(secret: str, data: dict) -> str:
     status = str(data.get("status", "") or "")
     if data.get("token"):
         payment_id = str(data.get("iyziPaymentId", data.get("paymentId", "")) or "")
-        message = secret + event_type + payment_id + str(data["token"]) + conversation_id + status
+        message = (
+            secret
+            + event_type
+            + payment_id
+            + str(data["token"])
+            + conversation_id
+            + status
+        )
     else:
         payment_id = str(data.get("paymentId", "") or "")
         message = secret + event_type + payment_id + conversation_id + status
@@ -793,7 +800,9 @@ class TestVerifyWebhookSignature:
         import json
 
         payload = json.dumps(self.DIRECT_PAYLOAD).encode("utf-8")
-        signature = _reference_iyzico_webhook_signature("wrong-secret", self.DIRECT_PAYLOAD)
+        signature = _reference_iyzico_webhook_signature(
+            "wrong-secret", self.DIRECT_PAYLOAD
+        )
 
         assert verify_webhook_signature(payload, signature, "right-secret") is False
 

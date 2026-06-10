@@ -188,7 +188,9 @@ def mask_card_data(payment_details: Dict[str, Any]) -> Dict[str, Any]:
 
         # Log masking activity
         if last_four:
-            logger.debug(f"Masked card data - BIN: {bin_number[:2]}****, Last 4: {last_four}")
+            logger.debug(
+                f"Masked card data - BIN: {bin_number[:2]}****, Last 4: {last_four}"
+            )
 
     # Handle 'paymentCard' key (Iyzico SDK format)
     if "paymentCard" in safe_data:
@@ -397,7 +399,9 @@ def validate_payment_data(payment_data: Dict[str, Any]) -> None:
     # Validate amounts
     try:
         price = validate_amount(payment_data["price"], payment_data["currency"])
-        paid_price = validate_amount(payment_data["paidPrice"], payment_data["currency"])
+        paid_price = validate_amount(
+            payment_data["paidPrice"], payment_data["currency"]
+        )
 
         # paidPrice should typically be >= price (can be higher with installments)
         if paid_price < price:
@@ -670,7 +674,8 @@ def sanitize_log_data(data: Dict[str, Any]) -> Dict[str, Any]:
             sanitized[key] = sanitize_log_data(value)
         elif isinstance(value, list):
             sanitized[key] = [
-                sanitize_log_data(item) if isinstance(item, dict) else item for item in value
+                sanitize_log_data(item) if isinstance(item, dict) else item
+                for item in value
             ]
 
     return sanitized
@@ -711,7 +716,9 @@ def verify_payment_amount(
         return False
 
     if expected_dec != gateway_dec:
-        logger.warning(f"Payment amount mismatch: expected={expected_dec}, gateway={gateway_dec}")
+        logger.warning(
+            f"Payment amount mismatch: expected={expected_dec}, gateway={gateway_dec}"
+        )
         return False
 
     # Compare currency only when both are provided; iyzico may omit it.
@@ -726,7 +733,9 @@ def verify_payment_amount(
     return True
 
 
-def compute_iyzico_webhook_signature(secret_key: str, webhook_data: Dict[str, Any]) -> str:
+def compute_iyzico_webhook_signature(
+    secret_key: str, webhook_data: Dict[str, Any]
+) -> str:
     """
     Compute the expected iyzico webhook signature (``X-IYZ-SIGNATURE-V3``).
 
@@ -784,7 +793,9 @@ def compute_iyzico_webhook_signature(secret_key: str, webhook_data: Dict[str, An
         )
     else:
         # Direct / IYZICO format
-        message = secret_key + event_type + _field("paymentId") + conversation_id + status
+        message = (
+            secret_key + event_type + _field("paymentId") + conversation_id + status
+        )
 
     # Mirror the official SDK's byte handling: utf-8 key, utf-8 message.
     return hmac.new(
